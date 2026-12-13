@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#0b1014">
+    <meta name="description" content="Painel auditável de monitoramento OTC em modo somente simulação.">
+    <title>XGlobal AI — Monitor OTC</title>
+    <link rel="stylesheet" href="/app.css">
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar">
+        <a class="brand" href="/" aria-label="XGlobal AI, início">
+          <span class="brand-mark">x<span>g</span></span>
+          <span class="brand-name">xglobal<span>ai</span></span>
+        </a>
+        <div class="workspace-label">WORKSPACE</div>
+        <nav class="navigation" aria-label="Navegação principal">
+          <a class="nav-item active" href="#overview"><span class="nav-icon">◫</span> Visão geral</a>
+          <a class="nav-item disabled" aria-disabled="true"><span class="nav-icon">⌁</span> Mercados <span class="nav-soon">—</span></a>
+          <a class="nav-item disabled" aria-disabled="true"><span class="nav-icon">◷</span> Histórico <span class="nav-soon">—</span></a>
+          <a class="nav-item disabled" aria-disabled="true"><span class="nav-icon">⌘</span> Auditoria <span class="nav-soon">—</span></a>
+        </nav>
+        <div class="sidebar-spacer"></div>
+        <div class="sidebar-note">
+          <span class="note-icon">i</span>
+          <p>Ambiente em desenvolvimento. Sem conexão com a corretora.</p>
+        </div>
+        <div class="profile">
+          <div class="avatar">AI</div>
+          <div><strong>Monitor OTC</strong><small>Modo seguro</small></div>
+          <span class="profile-menu">···</span>
+        </div>
+      </aside>
+
+      <main class="main-content" id="overview">
+        <header class="topbar">
+          <div class="breadcrumb">Workspace <span>/</span> <strong>Visão geral</strong></div>
+          <div class="topbar-right">
+            <div class="safe-pill"><span></span> PAPER ONLY</div>
+            <div class="date-label" id="local-clock">—</div>
+          </div>
+        </header>
+
+        <div class="page-content">
+          <section class="page-heading">
+            <div>
+              <div class="eyebrow"><span class="eyebrow-dot"></span> MONITORAMENTO DE MERCADO</div>
+              <h1>Visão geral</h1>
+              <p class="subtitle">Análise OTC com prioridade em evidência, integridade e controle de risco.</p>
+            </div>
+            <div class="connection-badge" id="connection-badge">
+              <span class="status-dot"></span>
+              <span><strong id="connection-title">Não conectado</strong><small id="connection-detail">Fonte de dados não configurada</small></span>
+              <span class="chevron">⌄</span>
+            </div>
+          </section>
+
+          <section class="metrics-grid" aria-label="Estado do sistema">
+            <article class="metric-card">
+              <div class="metric-top"><span>STATUS DA CONEXÃO</span><span class="metric-icon muted-icon">⌁</span></div>
+              <div class="metric-value"><span class="value-dot red"></span><span id="connection-metric">Offline</span></div>
+              <div class="metric-foot">XGlobal · sem dados ao vivo</div>
+            </article>
+            <article class="metric-card">
+              <div class="metric-top"><span>MODELO ATIVO</span><span class="metric-icon">✳</span></div>
+              <div class="metric-value" id="model-state">NOT_CERTIFIED</div>
+              <div class="metric-foot">Nenhuma versão aprovada</div>
+            </article>
+            <article class="metric-card">
+              <div class="metric-top"><span>SINAIS QUALIFICADOS</span><span class="metric-icon">⌖</span></div>
+              <div class="metric-value">— <span class="value-sub">aguardando dados</span></div>
+              <div class="metric-foot">Nenhum sinal foi fabricado</div>
+            </article>
+            <article class="metric-card">
+              <div class="metric-top"><span>ORDENS REAIS</span><span class="metric-icon">◇</span></div>
+              <div class="metric-value"><span class="value-dot green"></span> 0 <span class="value-sub">bloqueadas</span></div>
+              <div class="metric-foot">Execução ao vivo desabilitada</div>
+            </article>
+          </section>
+
+          <section class="workspace-grid">
+            <article class="panel chart-panel">
+              <div class="panel-heading chart-heading">
+                <div>
+                  <div class="panel-kicker">MERCADO OTC</div>
+                  <h2>Gráfico de preços</h2>
+                </div>
+                <div class="chart-controls">
+                  <label class="sr-only" for="asset-select">Ativo</label>
+                  <select id="asset-select" aria-label="Selecionar ativo"></select>
+                  <div class="timeframe-select" aria-label="Período"><button class="selected" disabled>1m</button><button disabled>5m</button><button disabled>15m</button></div>
+                </div>
+              </div>
+              <div class="chart-toolbar">
+                <span class="asset-label" id="chart-asset">—</span>
+                <span class="chart-price">Último preço <strong>—</strong></span>
+                <span class="chart-change">Variação <strong>—</strong></span>
+              </div>
+              <div class="chart-area" role="img" aria-label="Gráfico indisponível porque não há dados de mercado conectados">
+                <div class="chart-empty">
+                  <div class="empty-chart-icon"><span></span><span></span><span></span><span></span></div>
+                  <strong>Sem dados de mercado</strong>
+                  <p>O gráfico será exibido após validar uma fonte real de dados.</p>
+                  <span class="empty-state-label">LIVE FEED NÃO CONFIGURADO</span>
+                </div>
+                <div class="chart-y-axis"><span>—</span><span>—</span><span>—</span><span>—</span></div>
+                <div class="chart-x-axis"><span>—</span><span>—</span><span>—</span><span>—</span></div>
+              </div>
+              <div class="chart-footer"><span><i class="legend-dot"></i> Candles</span><span class="data-integrity"><span class="tiny-red-dot"></span> Integridade dos dados: indisponível</span></div>
+            </article>
+
+            <article class="panel signal-panel">
+              <div class="panel-heading">
+                <div><div class="panel-kicker">ANÁLISE DO MODELO</div><h2>Sinal da IA</h2></div>
+                <span class="live-label"><span></span> SOMBRA</span>
+              </div>
+              <div class="signal-body">
+                <div class="wait-symbol">—</div>
+                <div class="wait-title">AGUARDAR</div>
+                <p class="wait-copy">Evidência insuficiente para emitir um sinal.</p>
+                <div class="confidence-card">
+                  <div class="confidence-head"><span>Probabilidade</span><span>—</span></div>
+                  <div class="confidence-track"><span></span></div>
+                  <div class="confidence-legend"><span>COMPRA <b>—</b></span><span>VENDA <b>—</b></span></div>
+                </div>
+                <div class="signal-details">
+                  <div><span>Confiança</span><strong>Indisponível</strong></div>
+                  <div><span>Consenso dos modelos</span><strong>Indisponível</strong></div>
+                  <div><span>Horizonte</span><strong>—</strong></div>
+                  <div><span>Versão do modelo</span><strong>—</strong></div>
+                </div>
+                <div class="signal-reason"><span class="reason-icon">i</span><span id="signal-reason">Conector e modelo certificado indisponíveis.</span></div>
+              </div>
+              <div class="signal-footer"><span>Geração do sinal</span><strong>—</strong></div>
+            </article>
+          </section>
+
+          <section class="bottom-grid">
+            <article class="panel assets-panel">
+              <div class="panel-heading">
+                <div><div class="panel-kicker">UNIVERSO MONITORADO</div><h2>Ativos disponíveis</h2></div>
+                <span class="count-pill" id="asset-count">0 ativos</span>
+              </div>
+              <div class="asset-table-wrap">
+                <table>
+                  <thead><tr><th>ATIVO</th><th>ESTADO DO FEED</th><th>MODELO</th><th>SINAL</th></tr></thead>
+                  <tbody id="asset-table"></tbody>
+                </table>
+              </div>
+            </article>
+            <article class="panel certification-panel">
+              <div class="panel-heading">
+                <div><div class="panel-kicker">VALIDAÇÃO ESTATÍSTICA</div><h2>Certificação</h2></div>
+                <span class="not-certified">NÃO CERTIFICADO</span>
+              </div>
+              <div class="certification-body">
+                <div class="certification-gauge"><span>—<small>%</small></span></div>
+                <div class="certification-copy"><strong>Sem amostra verificável</strong><p>A meta mínima de 80% é um critério de avaliação, não uma promessa de desempenho.</p></div>
+              </div>
+              <div class="certification-checks"><div><span class="check-pending">○</span> Dados independentes</div><div><span class="check-pending">○</span> Teste fora da amostra</div><div><span class="check-pending">○</span> Custos e payout</div><div><span class="check-pending">○</span> Intervalos de confiança</div></div>
+            </article>
+          </section>
+          <footer class="page-footer"><span> XGLOBAL AI <span class="footer-divider">·</span> Plataforma em desenvolvimento</span><span><i></i> PAPER_ONLY=ACTIVE <span class="footer-divider">·</span> LIVE_EXECUTION=DISABLED</span></footer>
+        </div>
+      </main>
+    </div>
+    <script src="/app.js" defer></script>
+  </body>
+</html>
