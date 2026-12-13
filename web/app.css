@@ -94,6 +94,7 @@ h2 { margin: 5px 0 0; color: #dce4e7; font: 600 14px "Segoe UI", Arial, sans-ser
 .asset-label { color: #d2dcdf; font-weight: 600; }
 .chart-price strong, .chart-change strong { margin-left: 4px; color: #859198; font-weight: 500; }
 .chart-area { position: relative; height: 253px; margin: 0 17px; border-bottom: 1px solid #202a30; background-image: linear-gradient(to bottom, transparent calc(25% - 1px), #1c272d 25%, transparent calc(25% + 1px)), linear-gradient(to bottom, transparent calc(50% - 1px), #1c272d 50%, transparent calc(50% + 1px)), linear-gradient(to bottom, transparent calc(75% - 1px), #1c272d 75%, transparent calc(75% + 1px)); }
+#reference-chart { position: absolute; inset: 8px 42px 20px 8px; width: calc(100% - 50px); height: calc(100% - 28px); z-index: 1; }
 .chart-empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; padding-bottom: 8px; text-align: center; }
 .empty-chart-icon { height: 33px; display: flex; align-items: center; gap: 5px; margin-bottom: 12px; opacity: .68; }
 .empty-chart-icon span { position: relative; width: 5px; border: 1px solid #65777e; border-radius: 1px; }
@@ -115,6 +116,10 @@ h2 { margin: 5px 0 0; color: #dce4e7; font: 600 14px "Segoe UI", Arial, sans-ser
 .wait-symbol { margin-top: 5px; color: #d1b16e; font: 400 27px "Segoe UI", Arial, sans-serif; }
 .wait-title { margin-top: 2px; color: #d8c18c; font: 600 13px "Segoe UI", Arial, sans-serif; letter-spacing: 1px; }
 .wait-copy { margin: 4px 0 14px; color: #77858b; font-size: 9px; }
+.ai-controls { display: grid; grid-template-columns: 1fr auto; gap: 6px; margin: 0 0 10px; text-align: left; }
+.ai-controls label { grid-column: 1 / -1; color: #73828a; font-size: 8px; font-weight: 700; }
+.ai-controls select { min-width: 0; height: 30px; border: 1px solid #29363c; border-radius: 5px; background: #172127; color: #b6c1c5; padding: 0 8px; font-size: 9px; }
+.ai-controls button { height: 30px; border: 1px solid #315044; border-radius: 5px; background: #173128; color: #91d6b6; padding: 0 8px; font-size: 8px; font-weight: 700; cursor: pointer; }
 .confidence-card { padding: 10px 11px 9px; border: 1px solid #253138; border-radius: 6px; background: #131d22; text-align: left; }
 .confidence-head { display: flex; justify-content: space-between; color: #8b989e; font-size: 9px; }
 .confidence-track { height: 4px; margin-top: 8px; overflow: hidden; border-radius: 4px; background: #29343a; }

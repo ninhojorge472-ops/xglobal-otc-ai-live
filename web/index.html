@@ -99,6 +99,7 @@
                 <span class="chart-change">Variação <strong>—</strong></span>
               </div>
               <div class="chart-area" role="img" aria-label="Gráfico indisponível porque não há dados de mercado conectados">
+                <canvas id="reference-chart" aria-hidden="true"></canvas>
                 <div class="chart-empty">
                   <div class="empty-chart-icon"><span></span><span></span><span></span><span></span></div>
                   <strong>Sem dados de mercado</strong>
@@ -120,6 +121,11 @@
                 <div class="wait-symbol">—</div>
                 <div class="wait-title">AGUARDAR</div>
                 <p class="wait-copy">Evidência insuficiente para emitir um sinal.</p>
+                <div class="ai-controls">
+                  <label for="provider-select">IA gratuita/configurada</label>
+                  <select id="provider-select" aria-label="Selecionar provedor de IA"></select>
+                  <button id="analyze-button" type="button">ANALISAR REFERÊNCIA</button>
+                </div>
                 <div class="confidence-card">
                   <div class="confidence-head"><span>Probabilidade</span><span>—</span></div>
                   <div class="confidence-track"><span></span></div>
