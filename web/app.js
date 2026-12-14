@@ -369,8 +369,14 @@ async function initialize() {
     }
     renderAssets(assets);
     catalogLoaded = true;
-    await Promise.all([loadStatus(), loadSignal(assetSelect.value)]);
+    // The catalog is sufficient to begin the passive stream. A status or
+    // signal endpoint failure must never prevent the live-feed connection.
     connectPassiveStream(assetSelect.value);
+    const results = await Promise.allSettled([loadStatus(), loadSignal(assetSelect.value)]);
+    const failed = results.find((result) => result.status === "rejected");
+    if (failed) {
+      setConnection("Catálogo confirmado; diagnóstico parcial", String(failed.reason?.message || failed.reason), "PARCIAL", false);
+    }
   } catch (error) {
     if (!catalogLoaded) renderAssets([]);
     setConnection(catalogLoaded ? "Catálogo confirmado; conexão pendente" : "Backend indisponível", error.message, "OFFLINE", false);
