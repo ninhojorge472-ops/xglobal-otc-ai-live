@@ -236,10 +236,9 @@ export default {
     if (!ALLOWED_SYMBOLS.has(symbol)) return json({ error: "UNAUTHORIZED_SYMBOL" }, 400);
     const slot = await discoverSlot(env);
     const id = env.STREAM_BRIDGE.idFromName(symbol);
-    const bridgeUrl = new URL(request.url);
-    bridgeUrl.searchParams.set("symbol", symbol);
-    bridgeUrl.searchParams.set("slot", slot);
-    return env.STREAM_BRIDGE.get(id).fetch(new Request(bridgeUrl.toString(), { method: "GET", headers: request.headers }));
+    const headers = new Headers(request.headers);
+    headers.set("X-XGlobal-Slot", slot);
+    return env.STREAM_BRIDGE.get(id).fetch(new Request(request, { headers }));
   },
 };
 
@@ -252,7 +251,7 @@ export class StreamBridge extends DurableObject {
   async fetch(request) {
     const url = new URL(request.url);
     const symbol = normalizeSymbol(url.searchParams.get("symbol") || "");
-    const slot = url.searchParams.get("slot") || "mybroker-8";
+    const slot = request.headers.get("X-XGlobal-Slot") || "mybroker-8";
     if (!ALLOWED_SYMBOLS.has(symbol)) return new Response("Unauthorized symbol", { status: 400 });
 
     const upstreamUrl = new URL(this.env.XGLOBAL_WS_URL || "wss://symbol-ws.mybrokerdev.com/ws");
@@ -285,7 +284,8 @@ export class StreamBridge extends DurableObject {
       }
 
       if (message?.event === "ping") {
-        try { upstream.send(JSON.stringify({ event: "pong" })); } catch {}
+        // Forward the application ping; the browser replies with pong through the relay.
+        if (server.readyState === WebSocket.OPEN) server.send(JSON.stringify(message));
         return;
       }
 
