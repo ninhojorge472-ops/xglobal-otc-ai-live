@@ -163,7 +163,13 @@ export default {
               if (message?.event === "symbol.price.update" && normalizeSymbol(message?.payload?.pair) === symbol) {
                 const price = Number(message.payload.closePrice);
                 const time = Number(message.payload.time);
-                if (Number.isFinite(price) && price > 0 && Number.isFinite(time) && time >= 1_000_000_000_000) {
+                const now = Date.now();
+                const isFreshTimestamp =
+                  Number.isFinite(time) &&
+                  time >= 1_000_000_000_000 &&
+                  time <= now + 120_000 &&
+                  now - time <= 25_000;
+                if (Number.isFinite(price) && price > 0 && isFreshTimestamp) {
                   ticksReceived += 1;
                   lastTickAt = time;
                 }
