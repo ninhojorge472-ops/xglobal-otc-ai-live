@@ -52,8 +52,12 @@ async function loadStatus() {
   if (!response.ok) throw new Error(`Status indisponível (${response.status})`);
   const status = await response.json();
   document.querySelector("#model-state").textContent = status.models.state;
-  document.querySelector("#connection-title").textContent = status.connector.state === "CONNECTED" ? "Conectado" : "Não conectado";
+  const handshakeVerified = status.connector.state === "HANDSHAKE_VERIFIED";
+  document.querySelector("#connection-title").textContent = handshakeVerified ? "Handshake testado" : status.connector.state === "CONNECTED" ? "Conectado" : "Não conectado";
   document.querySelector("#connection-detail").textContent = status.connector.detail;
+  document.querySelector("#connection-metric").textContent = handshakeVerified ? "Handshake OK" : "Offline";
+  const connectionDot = document.querySelector(".metric-value .value-dot");
+  if (connectionDot) connectionDot.className = `value-dot ${handshakeVerified ? "green" : "red"}`;
 }
 
 async function loadSignal(asset) {
