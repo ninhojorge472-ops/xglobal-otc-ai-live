@@ -239,7 +239,7 @@ export default {
     const bridgeUrl = new URL(request.url);
     bridgeUrl.searchParams.set("symbol", symbol);
     bridgeUrl.searchParams.set("slot", slot);
-    return env.STREAM_BRIDGE.get(id).fetch(new Request(bridgeUrl, request));
+    return env.STREAM_BRIDGE.get(id).fetch(new Request(bridgeUrl.toString(), { method: "GET", headers: request.headers }));
   },
 };
 
