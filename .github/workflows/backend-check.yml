@@ -18,6 +18,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - name: Validate Wrangler production and Preview configuration
+        run: npx --yes wrangler@4.173.1 deploy --dry-run --config backend/cloudflare/wrangler.toml
       - name: Check Worker JavaScript syntax
         run: node --check backend/cloudflare/src/index.js
       - name: Check frontend JavaScript syntax
