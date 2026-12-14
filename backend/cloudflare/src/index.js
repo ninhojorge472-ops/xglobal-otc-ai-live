@@ -267,7 +267,7 @@ export class StreamBridge extends DurableObject {
 
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
-    server.accept({ allowHalfOpen: true });
+    server.accept();
 
     let closed = false;
     const closeBoth = (code = 1000, reason = "Connection closed") => {
