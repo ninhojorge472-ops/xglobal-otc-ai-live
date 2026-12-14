@@ -14,6 +14,9 @@ let tickCount = 0;
 let lastValidTickAt = 0;
 let lastMessageAt = 0;
 let lastPrice = null;
+let tickHistory = [];
+let selectedTimeframeMinutes = 1;
+let lastAcceptedEventTime = 0;
 
 function setConnection(title, detail, metric, healthy = false) {
   document.querySelector("#connection-title").textContent = title;
@@ -89,6 +92,68 @@ function formatPrice(value) {
   }).format(value);
 }
 
+
+function renderCandles() {
+  const area = document.querySelector(".chart-area");
+  const empty = area.querySelector(".chart-empty");
+  const old = area.querySelector("#live-candles");
+  if (old) old.remove();
+  const interval = selectedTimeframeMinutes * 60000;
+  const grouped = new Map();
+  for (const tick of tickHistory) {
+    const key = Math.floor(tick.time / interval) * interval;
+    let c = grouped.get(key);
+    if (!c) grouped.set(key, {time:key, open:tick.price, high:tick.price, low:tick.price, close:tick.price});
+    else { c.high = Math.max(c.high,tick.price); c.low = Math.min(c.low,tick.price); c.close = tick.price; }
+  }
+  const candles = [...grouped.values()].slice(-70);
+  if (!candles.length) { empty.hidden = false; return; }
+  empty.hidden = true;
+  const width = Math.max(220, area.clientWidth - 42);
+  const height = Math.max(150, area.clientHeight - 22);
+  const all = candles.flatMap(c => [c.high,c.low]);
+  let min = Math.min(...all), max = Math.max(...all);
+  if (max === min) { const p = Math.max(Math.abs(max)*0.0005,0.000001); min -= p; max += p; }
+  const pad = (max-min)*0.08; min -= pad; max += pad;
+  const y = v => height - ((v-min)/(max-min))*height;
+  const slot = width/candles.length;
+  const body = Math.max(2,Math.min(11,slot*0.62));
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns,"svg");
+  svg.id = "live-candles";
+  svg.setAttribute("viewBox",`0 0 ${width} ${height}`);
+  svg.setAttribute("preserveAspectRatio","none");
+  svg.setAttribute("role","img");
+  svg.setAttribute("aria-label",`${candles.length} candles locais agregados de ticks XGlobal desta sessão`);
+  svg.style.cssText = "position:absolute;left:0;top:0;width:calc(100% - 42px);height:calc(100% - 22px);overflow:visible";
+  const add = (tag,attrs) => {
+    const el = document.createElementNS(ns,tag);
+    for (const [k,v] of Object.entries(attrs)) el.setAttribute(k,String(v));
+    svg.append(el);
+  };
+  candles.forEach((c,i) => {
+    const x = slot*i+slot/2, up = c.close >= c.open, color = up ? "#00FF7F" : "#fb7377";
+    add("line",{x1:x,x2:x,y1:y(c.high),y2:y(c.low),stroke:color,"stroke-width":1});
+    add("rect",{x:x-body/2,y:Math.min(y(c.open),y(c.close)),width:body,height:Math.max(1.5,Math.abs(y(c.open)-y(c.close))),rx:0.5,fill:color});
+  });
+  area.prepend(svg);
+  const ya = area.querySelector(".chart-y-axis");
+  ya.replaceChildren(...[max,max-(max-min)/3,max-2*(max-min)/3,min].map(v => { const s=document.createElement("span"); s.textContent=formatPrice(v); return s; }));
+  const xa = area.querySelector(".chart-x-axis");
+  const labels = [candles[0],candles[Math.floor((candles.length-1)/2)],candles[candles.length-1]];
+  xa.replaceChildren(...labels.map(c => { const s=document.createElement("span"); s.textContent=new Intl.DateTimeFormat("pt-BR",{hour:"2-digit",minute:"2-digit"}).format(new Date(c.time)); return s; }));
+  document.querySelector(".data-integrity").innerHTML = '<span class="tiny-green-dot"></span> Candles locais · ticks reais · sem histórico REST';
+}
+function setTimeframe(minutes) {
+  selectedTimeframeMinutes = minutes;
+  document.querySelectorAll("[data-timeframe]").forEach(b => {
+    const active = Number(b.dataset.timeframe) === minutes;
+    b.classList.toggle("selected",active);
+    b.setAttribute("aria-pressed",String(active));
+  });
+  renderCandles();
+}
+
 function showLiveTick(asset, payload) {
   const price = Number(payload.closePrice);
   const eventTime = Number(payload.time);
@@ -97,6 +162,10 @@ function showLiveTick(asset, payload) {
   if (!Number.isFinite(eventTime) || eventTime < 1_000_000_000_000 || eventTime > now + 120_000) return;
   if (now - eventTime > 25_000) return;
 
+  if (eventTime < lastAcceptedEventTime) return;
+  lastAcceptedEventTime = eventTime;
+  tickHistory.push({time:eventTime,price});
+  if (tickHistory.length > 3000) tickHistory.splice(0,tickHistory.length-3000);
   tickCount += 1;
   lastValidTickAt = now;
   lastPrice = price;
@@ -125,6 +194,8 @@ function showLiveTick(asset, payload) {
     true
   );
   updateFeedStatus(asset, "Recebendo ticks");
+  renderCandles();
+  document.querySelector(".metric-foot").textContent = "XGlobal · ticks validados";
 }
 
 function connectPassiveStream(asset) {
@@ -140,7 +211,12 @@ function connectPassiveStream(asset) {
   }
 
   tickCount = 0;
+  tickHistory = [];
+  lastAcceptedEventTime = 0;
   lastValidTickAt = 0;
+  const oldChart = document.querySelector("#live-candles"); if (oldChart) oldChart.remove();
+  document.querySelector(".chart-empty").hidden = false;
+  document.querySelector(".data-integrity").innerHTML = '<span class="tiny-red-dot"></span> Aguardando ticks reais';
   lastMessageAt = Date.now();
   lastPrice = null;
   updateFeedStatus(asset, "Conectando");
@@ -246,6 +322,8 @@ function updateClock() {
     timeStyle: "short",
   }).format(new Date());
 }
+
+document.querySelectorAll("[data-timeframe]").forEach(b => b.addEventListener("click", () => setTimeframe(Number(b.dataset.timeframe))));
 
 assetSelect.addEventListener("change", () => {
   updateSelectedAsset();
