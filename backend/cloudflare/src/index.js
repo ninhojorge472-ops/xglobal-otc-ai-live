@@ -127,7 +127,8 @@ export default {
       if (!ALLOWED_SYMBOLS.has(symbol)) return json({ error: "UNAUTHORIZED_SYMBOL" }, 400);
       const slot = await discoverSlot(env);
       const wsUrl = new URL(env.XGLOBAL_WS_URL || "wss://symbol-ws.mybrokerdev.com/ws");
-      wsUrl.protocol = "wss:";
+      // Cloudflare Workers opens outbound WebSockets with fetch(https://... + Upgrade).
+      wsUrl.protocol = "https:";
       wsUrl.searchParams.set("slot", slot);
       try {
         const upstreamResponse = await fetch(wsUrl, { headers: { Upgrade: "websocket" } });
@@ -255,7 +256,8 @@ export class StreamBridge extends DurableObject {
     if (!ALLOWED_SYMBOLS.has(symbol)) return new Response("Unauthorized symbol", { status: 400 });
 
     const upstreamUrl = new URL(this.env.XGLOBAL_WS_URL || "wss://symbol-ws.mybrokerdev.com/ws");
-    upstreamUrl.protocol = "wss:";
+    // Cloudflare Workers opens outbound WebSockets with fetch(https://... + Upgrade).
+    upstreamUrl.protocol = "https:";
     upstreamUrl.searchParams.set("slot", slot);
 
     const upstreamResponse = await fetch(upstreamUrl, { headers: { Upgrade: "websocket" } });
