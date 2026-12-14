@@ -60,6 +60,57 @@ async function loadStatus() {
   if (connectionDot) connectionDot.className = `value-dot ${handshakeVerified ? "green" : "red"}`;
 }
 
+let activeStream = null;
+
+function connectPassiveStream(asset) {
+  if (!API_BASE || !asset || typeof WebSocket === "undefined") return;
+  const previous = activeStream;
+  activeStream = null;
+  if (previous && previous.readyState < WebSocket.CLOSING) {
+    previous.close(1000, "Selected asset changed");
+  }
+
+  const wsBase = API_BASE.replace(/^https:/, "wss:").replace(/^http:/, "ws:");
+  const socket = new WebSocket(`${wsBase}/stream?symbol=${encodeURIComponent(asset)}`);
+  activeStream = socket;
+  let messageCount = 0;
+
+  socket.addEventListener("open", () => {
+    if (activeStream !== socket) return;
+    document.querySelector("#connection-title").textContent = "Canal WebSocket aberto";
+    document.querySelector("#connection-detail").textContent = "Transporte aceito para " + asset + ". Aguardando mensagens; nenhuma assinatura foi enviada.";
+    document.querySelector("#connection-metric").textContent = "WS aberto";
+    const dot = document.querySelector(".metric-value .value-dot");
+    if (dot) dot.className = "value-dot green";
+  });
+
+  socket.addEventListener("message", () => {
+    if (activeStream !== socket) return;
+    messageCount += 1;
+    document.querySelector("#connection-detail").textContent =
+      "Canal aberto; " + messageCount + " mensagem(ns) recebida(s). Payload ainda não validado como tick.";
+  });
+
+  socket.addEventListener("error", () => {
+    if (activeStream !== socket) return;
+    document.querySelector("#connection-title").textContent = "Erro no canal";
+    document.querySelector("#connection-detail").textContent = "Não foi possível manter o WebSocket. Verifique implantação e logs.";
+    document.querySelector("#connection-metric").textContent = "Erro";
+    const dot = document.querySelector(".metric-value .value-dot");
+    if (dot) dot.className = "value-dot red";
+  });
+
+  socket.addEventListener("close", (event) => {
+    if (activeStream !== socket) return;
+    document.querySelector("#connection-title").textContent = "Canal encerrado";
+    document.querySelector("#connection-detail").textContent =
+      "WebSocket fechado (código " + event.code + "). Mensagens recebidas: " + messageCount + ".";
+    document.querySelector("#connection-metric").textContent = "Offline";
+    const dot = document.querySelector(".metric-value .value-dot");
+    if (dot) dot.className = "value-dot red";
+  });
+}
+
 async function loadSignal(asset) {
   const params = new URLSearchParams({ asset });
   const response = await fetch(`${API_BASE}/api/signal?${params}`, { cache: "no-store" });
@@ -80,6 +131,7 @@ assetSelect.addEventListener("change", () => {
   loadSignal(assetSelect.value).catch((error) => {
     document.querySelector("#signal-reason").textContent = error.message;
   });
+  connectPassiveStream(assetSelect.value);
 });
 
 async function initialize() {
@@ -97,6 +149,7 @@ async function initialize() {
     const { assets } = await response.json();
     renderAssets(assets);
     await Promise.all([loadStatus(), loadSignal(assetSelect.value)]);
+    connectPassiveStream(assetSelect.value);
   } catch (error) {
     document.querySelector("#connection-detail").textContent = "Backend configurado, mas indisponível";
     document.querySelector("#signal-reason").textContent = error.message;
