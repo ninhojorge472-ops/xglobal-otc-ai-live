@@ -50,7 +50,10 @@ function renderAssets(assets) {
     option.textContent = asset;
     return option;
   }));
-  document.querySelector("#asset-count").textContent = `${safeAssets.length} ativos`;
+  assetSelect.disabled = safeAssets.length === 0;
+  document.querySelector("#asset-count").textContent = safeAssets.length
+    ? `${safeAssets.length} ativos confirmados no catálogo XGlobal`
+    : "Catálogo XGlobal indisponível";
   assetTable.replaceChildren(...safeAssets.map((asset) => {
     const row = document.createElement("tr");
     const symbol = document.createElement("td");
@@ -282,6 +285,7 @@ function connectPassiveStream(asset) {
       return;
     }
     if (message?.event === "symbol.price.update" && message.payload) {
+      if (!acknowledged) return;
       if (String(message.payload.pair || "").trim().toUpperCase() !== asset) return;
       const before = tickCount;
       showLiveTick(asset, message.payload);
@@ -346,12 +350,13 @@ assetSelect.addEventListener("change", () => {
 async function initialize() {
   updateClock();
   window.setInterval(updateClock, 30_000);
-  renderAssets(staticAssets);
+  renderAssets([]);
   if (!API_BASE) {
     document.querySelector("#connection-detail").textContent = "Backend ainda não implantado";
     document.querySelector("#signal-reason").textContent = "Modo de demonstração seguro. Nenhum dado ou sinal foi fabricado.";
     return;
   }
+  let catalogLoaded = false;
   try {
     const response = await fetch(`${API_BASE}/api/assets`, { cache: "no-store" });
     if (!response.ok) {
@@ -363,10 +368,12 @@ async function initialize() {
       throw new Error("O catálogo público não retornou ativos OTC autorizados e abertos.");
     }
     renderAssets(assets);
+    catalogLoaded = true;
     await Promise.all([loadStatus(), loadSignal(assetSelect.value)]);
     connectPassiveStream(assetSelect.value);
   } catch (error) {
-    setConnection("Backend indisponível", error.message, "OFFLINE", false);
+    if (!catalogLoaded) renderAssets([]);
+    setConnection(catalogLoaded ? "Catálogo confirmado; conexão pendente" : "Backend indisponível", error.message, "OFFLINE", false);
     document.querySelector("#signal-reason").textContent = "AGUARDAR: sem confirmação de dados reais da XGlobal.";
   }
 }
