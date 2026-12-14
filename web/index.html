@@ -166,7 +166,19 @@
         </div>
       </main>
     </div>
-    <script>window.TITAN_API_BASE = "https://xglobal-otc-ai-live.davicruel2003.workers.dev";</script>
+    <script>
+      const requestedApi = new URLSearchParams(window.location.search).get("api");
+      let apiBase = "https://xglobal-otc-ai-live.davicruel2003.workers.dev";
+      if (requestedApi) {
+        try {
+          const candidate = new URL(requestedApi);
+          if (candidate.protocol === "https:" && candidate.hostname.endsWith(".workers.dev") && candidate.pathname === "/" && !candidate.search && !candidate.hash) {
+            apiBase = candidate.origin;
+          }
+        } catch {}
+      }
+      window.TITAN_API_BASE = apiBase;
+    </script>
     <script src="./app.js" defer></script>
   </body>
 </html>
