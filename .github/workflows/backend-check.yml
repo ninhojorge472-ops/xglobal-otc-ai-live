@@ -4,6 +4,7 @@ on:
     paths:
       - "backend/cloudflare/**"
       - "web/app.js"
+      - "web/index.html"
       - ".github/workflows/backend-check.yml"
   pull_request:
     paths:
