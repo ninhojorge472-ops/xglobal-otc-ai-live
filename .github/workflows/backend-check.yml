@@ -3,6 +3,7 @@ on:
   push:
     paths:
       - "backend/cloudflare/**"
+      - "web/app.js"
       - ".github/workflows/backend-check.yml"
   pull_request:
     paths:
