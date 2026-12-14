@@ -8,6 +8,7 @@ on:
   pull_request:
     paths:
       - "backend/cloudflare/**"
+      - "web/app.js"
       - ".github/workflows/backend-check.yml"
 jobs:
   syntax:
