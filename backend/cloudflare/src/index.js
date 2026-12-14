@@ -38,6 +38,36 @@ export default {
       });
     }
 
+    if (url.pathname === "/probe" && request.method === "GET") {
+      if (!env.XGLOBAL_WS_URL) return json({ probe: "NOT_CONFIGURED" }, 503);
+      try {
+        const upstreamResponse = await fetch(env.XGLOBAL_WS_URL, {
+          headers: { Upgrade: "websocket" },
+        });
+        const accepted = upstreamResponse.status === 101 && !!upstreamResponse.webSocket;
+        if (upstreamResponse.webSocket) {
+          try { upstreamResponse.webSocket.accept(); upstreamResponse.webSocket.close(1000, "Probe complete"); } catch {}
+        }
+        return json({
+          probe: accepted ? "WEBSOCKET_HANDSHAKE_ACCEPTED" : "WEBSOCKET_HANDSHAKE_NOT_ACCEPTED",
+          http_status: upstreamResponse.status,
+          websocket_returned: !!upstreamResponse.webSocket,
+          subscription_protocol: "UNVERIFIED",
+          ticks_received: 0,
+          paper_only: true,
+          real_orders: 0,
+          live_execution: "DISABLED",
+        }, accepted ? 200 : 502);
+      } catch (error) {
+        return json({
+          probe: "CONNECTION_ERROR",
+          error: String(error?.message || error),
+          subscription_protocol: "UNVERIFIED",
+          ticks_received: 0,
+        }, 502);
+      }
+    }
+
     if (origin !== ALLOWED_ORIGIN) return json({ error: "ORIGIN_NOT_ALLOWED" }, 403);
 
     if (url.pathname !== "/stream" || request.method !== "GET") {
