@@ -154,11 +154,9 @@ function connectPassiveStream(asset) {
   const socket = new WebSocket(`${wsBase}/stream?symbol=${encodeURIComponent(asset)}`);
   activeStream = socket;
   let acknowledged = false;
-  let heartbeatTimer = null;
   let watchdogTimer = null;
 
   const clearSocketTimers = () => {
-    if (heartbeatTimer) clearInterval(heartbeatTimer);
     if (watchdogTimer) clearInterval(watchdogTimer);
   };
 
@@ -166,11 +164,6 @@ function connectPassiveStream(asset) {
     if (activeStream !== socket) return;
     lastMessageAt = Date.now();
     setConnection("WebSocket conectado", `Handshake aberto para ${asset}; aguardando ACK de assinatura.`, "WS ABERTO", false);
-    heartbeatTimer = setInterval(() => {
-      if (socket.readyState === WebSocket.OPEN) {
-        try { socket.send(JSON.stringify({ event: "ping" })); } catch {}
-      }
-    }, 20_000);
     watchdogTimer = setInterval(() => {
       if (activeStream !== socket) return;
       const age = Date.now() - lastMessageAt;
