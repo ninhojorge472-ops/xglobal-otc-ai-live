@@ -133,20 +133,73 @@ export default {
       try {
         const upstreamResponse = await fetch(wsUrl, { headers: { Upgrade: "websocket" } });
         const accepted = upstreamResponse.status === 101 && !!upstreamResponse.webSocket;
-        if (upstreamResponse.webSocket) {
-          try {
-            upstreamResponse.webSocket.accept();
-            upstreamResponse.webSocket.send(JSON.stringify({ event: "subscribe", pair: symbol }));
-            upstreamResponse.webSocket.close(1000, "Probe complete; ACK/ticks not measured");
-          } catch {}
+        let subscriptionAcknowledged = false;
+        let ticksReceived = 0;
+        let lastTickAt = null;
+        let upstreamError = null;
+        if (accepted) {
+          const socket = upstreamResponse.webSocket;
+          socket.accept();
+          const diagnostics = await new Promise((resolve) => {
+            let settled = false;
+            const finish = () => {
+              if (settled) return;
+              settled = true;
+              clearTimeout(timer);
+              resolve();
+            };
+            const timer = setTimeout(finish, 10000);
+            socket.addEventListener("message", (event) => {
+              let message;
+              try { message = JSON.parse(String(event.data)); } catch { return; }
+              if (message?.event === "ping") {
+                if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ event: "pong" }));
+                return;
+              }
+              if (message?.type === "subscribed" && normalizeSymbol(message.ticker) === symbol) {
+                subscriptionAcknowledged = true;
+              }
+              if (message?.event === "symbol.price.update" && normalizeSymbol(message?.payload?.pair) === symbol) {
+                const price = Number(message.payload.closePrice);
+                const time = Number(message.payload.time);
+                if (Number.isFinite(price) && price > 0 && Number.isFinite(time) && time >= 1_000_000_000_000) {
+                  ticksReceived += 1;
+                  lastTickAt = time;
+                }
+              }
+              if (message?.error || message?.status === "error" || message?.event === "error") {
+                upstreamError = String(message.message || message.error || message.event);
+                finish();
+              }
+              if (subscriptionAcknowledged && ticksReceived > 0) finish();
+            });
+            socket.addEventListener("close", finish);
+            socket.addEventListener("error", () => {
+              upstreamError = "UPSTREAM_WEBSOCKET_ERROR";
+              finish();
+            });
+            try {
+              socket.send(JSON.stringify({ event: "subscribe", pair: symbol }));
+            } catch (error) {
+              upstreamError = String(error?.message || error);
+              finish();
+            }
+          });
+          try { socket.close(1000, "Probe diagnostics complete"); } catch {}
         }
         return json({
-          probe: accepted ? "WEBSOCKET_HANDSHAKE_ACCEPTED" : "WEBSOCKET_HANDSHAKE_NOT_ACCEPTED",
+          probe: !accepted ? "WEBSOCKET_HANDSHAKE_NOT_ACCEPTED" :
+            subscriptionAcknowledged && ticksReceived > 0 ? "LIVE_TICKS_CONFIRMED" :
+            subscriptionAcknowledged ? "SUBSCRIPTION_ACKNOWLEDGED_NO_TICKS" :
+            "HANDSHAKE_ACCEPTED_NO_SUBSCRIPTION_ACK",
           http_status: upstreamResponse.status,
           subscription_frame_sent: accepted,
-          subscription_acknowledged: false,
-          ticks_received: 0,
-          note: "Probe confirms handshake and frame dispatch only; it does not prove ACK or live ticks.",
+          subscription_acknowledged: subscriptionAcknowledged,
+          ticks_received: ticksReceived,
+          last_tick_at: lastTickAt,
+          upstream_error: upstreamError,
+          observation_window_ms: accepted ? 10000 : 0,
+          note: "Probe waits up to 10 seconds for the matching subscription ACK and first valid live tick.",
           paper_only: true,
           real_orders: 0,
           live_execution: "DISABLED",
