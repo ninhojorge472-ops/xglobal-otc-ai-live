@@ -13,3 +13,5 @@ class_name = "StreamBridge"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["StreamBridge"]
+
+[previews]
