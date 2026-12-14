@@ -25,7 +25,7 @@
         <div class="sidebar-spacer"></div>
         <div class="sidebar-note">
           <span class="note-icon">i</span>
-          <p>Handshake testado. Aguardando assinatura e ticks reais da XGlobal.</p>
+          <p>Feed público XGlobal · somente leitura e modo sombra.</p>
         </div>
         <div class="profile">
           <div class="avatar">AI</div>
@@ -61,7 +61,7 @@
             <article class="metric-card">
               <div class="metric-top"><span>STATUS DA CONEXÃO</span><span class="metric-icon muted-icon">⌁</span></div>
               <div class="metric-value"><span class="value-dot red"></span><span id="connection-metric">Offline</span></div>
-              <div class="metric-foot">XGlobal · sem dados ao vivo</div>
+              <div class="metric-foot">XGlobal · aguardando ticks</div>
             </article>
             <article class="metric-card">
               <div class="metric-top"><span>MODELO ATIVO</span><span class="metric-icon">✳</span></div>
@@ -90,7 +90,7 @@
                 <div class="chart-controls">
                   <label class="sr-only" for="asset-select">Ativo</label>
                   <select id="asset-select" aria-label="Selecionar ativo"></select>
-                  <div class="timeframe-select" aria-label="Período"><button class="selected" disabled>1m</button><button disabled>5m</button><button disabled>15m</button></div>
+                  <div class="timeframe-select" role="group" aria-label="Período"><button class="selected" data-timeframe="1" aria-pressed="true">1m</button><button data-timeframe="5" aria-pressed="false">5m</button><button data-timeframe="15" aria-pressed="false">15m</button></div>
                 </div>
               </div>
               <div class="chart-toolbar">
@@ -108,7 +108,7 @@
                 <div class="chart-y-axis"><span>—</span><span>—</span><span>—</span><span>—</span></div>
                 <div class="chart-x-axis"><span>—</span><span>—</span><span>—</span><span>—</span></div>
               </div>
-              <div class="chart-footer"><span><i class="legend-dot"></i> Candles</span><span class="data-integrity"><span class="tiny-red-dot"></span> Integridade dos dados: indisponível</span></div>
+              <div class="chart-footer"><span><i class="legend-dot"></i> Candles agregados de ticks</span><span class="data-integrity"><span class="tiny-red-dot"></span> Aguardando ticks reais</span></div>
             </article>
 
             <article class="panel signal-panel">
