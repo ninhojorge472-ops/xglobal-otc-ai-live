@@ -243,6 +243,8 @@ function connectPassiveStream(asset) {
   const socket = new WebSocket(`${wsBase}/stream?symbol=${encodeURIComponent(asset)}`);
   activeStream = socket;
   let acknowledged = false;
+  let acknowledgedAt = 0;
+  let noTickWarningShown = false;
   let watchdogTimer = null;
 
   const clearSocketTimers = () => {
@@ -256,6 +258,11 @@ function connectPassiveStream(asset) {
     watchdogTimer = setInterval(() => {
       if (activeStream !== socket) return;
       const age = Date.now() - lastMessageAt;
+      if (acknowledged && !lastValidTickAt && !noTickWarningShown && Date.now() - acknowledgedAt > 25_000) {
+        noTickWarningShown = true;
+        updateFeedStatus(asset, "ACK sem ticks");
+        setConnection("Assinatura confirmada; sem cotações", `${asset} · ACK recebido, mas nenhum tick válido chegou em 25 s.`, "SEM TICKS", false);
+      }
       if (acknowledged && lastValidTickAt && Date.now() - lastValidTickAt > 25_000) {
         updateFeedStatus(asset, "Sem tick recente");
         setConnection("Feed sem atualização recente", `${asset} · último tick há ${Math.round((Date.now() - lastValidTickAt) / 1000)} s.`, "DADOS ANTIGOS", false);
@@ -279,6 +286,8 @@ function connectPassiveStream(asset) {
     }
     if (message?.type === "subscribed" && String(message.ticker || "").trim().toUpperCase() === asset) {
       acknowledged = true;
+      acknowledgedAt = Date.now();
+      noTickWarningShown = false;
       reconnectAttempt = 0;
       updateFeedStatus(asset, "Assinatura confirmada");
       setConnection("Assinatura XGlobal confirmada", `${asset} · ACK recebido; aguardando primeiro tick válido.`, "ACK CONFIRMADO", false);
