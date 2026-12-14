@@ -1,3 +1,4 @@
+const API_BASE = (window.TITAN_API_BASE || "").replace(/\\/+$/, "");
 const assetSelect = document.querySelector("#asset-select");
 const assetTable = document.querySelector("#asset-table");
 const staticAssets = [
@@ -47,7 +48,7 @@ function updateSelectedAsset() {
 }
 
 async function loadStatus() {
-  const response = await fetch("/api/status", { cache: "no-store" });
+  const response = await fetch(`${API_BASE}/api/status`, { cache: "no-store" });
   if (!response.ok) throw new Error(`Status indisponível (${response.status})`);
   const status = await response.json();
   document.querySelector("#model-state").textContent = status.models.state;
@@ -57,7 +58,7 @@ async function loadStatus() {
 
 async function loadSignal(asset) {
   const params = new URLSearchParams({ asset });
-  const response = await fetch(`/api/signal?${params}`, { cache: "no-store" });
+  const response = await fetch(`${API_BASE}/api/signal?${params}`, { cache: "no-store" });
   if (!response.ok) throw new Error(`Sinal indisponível (${response.status})`);
   const signal = await response.json();
   document.querySelector("#signal-reason").textContent = signal.reason;
@@ -81,15 +82,20 @@ async function initialize() {
   updateClock();
   window.setInterval(updateClock, 30_000);
   renderAssets(staticAssets);
+  if (!API_BASE) {
+    document.querySelector("#connection-detail").textContent = "Backend ainda não implantado";
+    document.querySelector("#signal-reason").textContent = "Modo de demonstração seguro. Nenhum dado ou sinal foi fabricado.";
+    return;
+  }
   try {
-    const response = await fetch("/api/assets", { cache: "no-store" });
-    if (!response.ok) throw new Error("API local não disponível nesta hospedagem.");
+    const response = await fetch(`${API_BASE}/api/assets`, { cache: "no-store" });
+    if (!response.ok) throw new Error(`Lista de ativos indisponível (${response.status}).`);
     const { assets } = await response.json();
     renderAssets(assets);
     await Promise.all([loadStatus(), loadSignal(assetSelect.value)]);
   } catch (error) {
-    document.querySelector("#connection-detail").textContent = "Fonte de dados não configurada";
-    document.querySelector("#signal-reason").textContent = "Interface estática em modo seguro; nenhum sinal foi gerado.";
+    document.querySelector("#connection-detail").textContent = "Backend configurado, mas indisponível";
+    document.querySelector("#signal-reason").textContent = error.message;
   }
 }
 
