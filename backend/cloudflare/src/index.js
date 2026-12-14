@@ -68,6 +68,59 @@ export default {
       }
     }
 
+    // Read-only application API. These endpoints never create orders or market signals.
+    if (url.pathname.startsWith("/api/")) {
+      if (origin !== ALLOWED_ORIGIN) return json({ error: "ORIGIN_NOT_ALLOWED" }, 403);
+      if (request.method === "OPTIONS") {
+        return new Response(null, {
+          status: 204,
+          headers: {
+            "access-control-allow-origin": ALLOWED_ORIGIN,
+            "access-control-allow-methods": "GET, OPTIONS",
+            "access-control-allow-headers": "content-type",
+            "access-control-max-age": "86400",
+            "vary": "Origin",
+          },
+        });
+      }
+      if (request.method !== "GET") return json({ error: "METHOD_NOT_ALLOWED" }, 405);
+
+      if (url.pathname === "/api/assets") {
+        return json({ assets: [...ALLOWED_SYMBOLS], source: "AUTHORIZED_STATIC_UNIVERSE", live_prices: false });
+      }
+      if (url.pathname === "/api/status") {
+        return json({
+          service: "titan-xglobal-transport-bridge",
+          connector: {
+            state: "HANDSHAKE_VERIFIED",
+            detail: "Teste WebSocket aceito (HTTP 101). Assinatura do ativo e recebimento de ticks ainda não foram validados.",
+            upstream: "XGLOBAL_ONLY",
+            subscription_protocol: "UNVERIFIED",
+            ticks_received: 0,
+          },
+          models: { state: "NOT_CERTIFIED" },
+          paper_only: true,
+          shadow_only: true,
+          real_orders: 0,
+          live_execution: "DISABLED",
+          external_fallbacks: "DISABLED",
+        });
+      }
+      if (url.pathname === "/api/signal") {
+        const asset = url.searchParams.get("asset") || "";
+        if (!ALLOWED_SYMBOLS.has(asset)) return json({ error: "UNAUTHORIZED_SYMBOL" }, 400);
+        return json({
+          asset,
+          signal: "AGUARDAR",
+          certified: false,
+          reason: "AGUARDAR: protocolo de assinatura e ticks reais ainda não validados; nenhum sinal será fabricado.",
+          paper_only: true,
+          real_orders: 0,
+        });
+      }
+      return json({ error: "NOT_FOUND" }, 404);
+    }
+
     if (origin !== ALLOWED_ORIGIN) return json({ error: "ORIGIN_NOT_ALLOWED" }, 403);
 
     if (url.pathname !== "/stream" || request.method !== "GET") {
