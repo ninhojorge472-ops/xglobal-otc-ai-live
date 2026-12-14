@@ -55,6 +55,11 @@ export default {
 };
 
 export class StreamBridge extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.env = env;
+  }
+
   async fetch(request) {
     const upstreamUrl = this.env.XGLOBAL_WS_URL;
     const upstreamResponse = await fetch(upstreamUrl, {
