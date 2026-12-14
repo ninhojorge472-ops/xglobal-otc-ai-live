@@ -332,6 +332,7 @@ export class StreamBridge extends DurableObject {
     server.accept();
 
     let closed = false;
+    let subscriptionAcknowledged = false;
     const closeBoth = (code = 1000, reason = "Connection closed") => {
       if (closed) return;
       closed = true;
@@ -353,7 +354,10 @@ export class StreamBridge extends DurableObject {
 
       if (message?.type === "subscribed") {
         const ticker = normalizeSymbol(message.ticker);
-        if (ticker === symbol && server.readyState === WebSocket.OPEN) server.send(JSON.stringify(message));
+        if (ticker === symbol && server.readyState === WebSocket.OPEN) {
+          subscriptionAcknowledged = true;
+          server.send(JSON.stringify(message));
+        }
         return;
       }
 
@@ -361,11 +365,17 @@ export class StreamBridge extends DurableObject {
         const pairName = normalizeSymbol(message.payload.pair);
         const price = Number(message.payload.closePrice);
         const time = Number(message.payload.time);
+        const now = Date.now();
+        const freshTimestamp =
+          Number.isFinite(time) &&
+          time >= 1_000_000_000_000 &&
+          time <= now + 120_000 &&
+          now - time <= 25_000;
         if (
+          subscriptionAcknowledged &&
           pairName === symbol &&
           Number.isFinite(price) && price > 0 &&
-          Number.isFinite(time) && time >= 1_000_000_000_000 &&
-          time <= Date.now() + 120_000 &&
+          freshTimestamp &&
           server.readyState === WebSocket.OPEN
         ) {
           server.send(JSON.stringify(message));
