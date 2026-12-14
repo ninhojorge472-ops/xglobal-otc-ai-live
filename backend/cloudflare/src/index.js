@@ -22,8 +22,8 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const origin = request.headers.get("Origin");
-    if (origin !== ALLOWED_ORIGIN) return json({ error: "ORIGIN_NOT_ALLOWED" }, 403);
 
+    // Public, read-only health endpoint; no browser Origin header is required.
     if (url.pathname === "/health" && request.method === "GET") {
       return json({
         service: "titan-xglobal-transport-bridge",
@@ -37,6 +37,8 @@ export default {
         live_execution: "DISABLED",
       });
     }
+
+    if (origin !== ALLOWED_ORIGIN) return json({ error: "ORIGIN_NOT_ALLOWED" }, 403);
 
     if (url.pathname !== "/stream" || request.method !== "GET") {
       return json({ error: "NOT_FOUND" }, 404);
