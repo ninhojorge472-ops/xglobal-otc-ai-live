@@ -1,4 +1,4 @@
-const API_BASE = (window.TITAN_API_BASE || "").replace(/\\/+$/, "");
+const API_BASE = (window.TITAN_API_BASE || "").replace(/\/+$/, "");
 const assetSelect = document.querySelector("#asset-select");
 const assetTable = document.querySelector("#asset-table");
 const staticAssets = [
