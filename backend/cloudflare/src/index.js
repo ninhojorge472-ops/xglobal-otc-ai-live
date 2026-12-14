@@ -123,6 +123,7 @@ export default {
     }
 
     if (url.pathname === "/probe" && request.method === "GET") {
+      if (origin !== ALLOWED_ORIGIN) return json({ error: "ORIGIN_NOT_ALLOWED" }, 403);
       const symbol = normalizeSymbol(url.searchParams.get("symbol") || "ADAUSDT.OTC");
       if (!ALLOWED_SYMBOLS.has(symbol)) return json({ error: "UNAUTHORIZED_SYMBOL" }, 400);
       const slot = await discoverSlot(env);
