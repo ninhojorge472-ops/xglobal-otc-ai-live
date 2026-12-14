@@ -6,6 +6,10 @@ const ALLOWED_SYMBOLS = new Set([
   "USDJPY.OTC", "GOOGLUSDT.OTC",
 ]);
 const ALLOWED_ORIGIN = "https://ninhojorge472-ops.github.io";
+const DOMAIN = "app.xglobalbroker.com";
+const TENANT_URL = `https://broker-api.mybrokerdev.com/tenants/domain/${DOMAIN}`;
+const TRADEROOM_URL = `https://${DOMAIN}/traderoom?ticker=ADAUSDT.OTC`;
+const AGGREGATOR_BASE = "https://symbol-prices-aggregator.mybrokerdev.com";
 
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -14,8 +18,89 @@ function json(data, status = 200) {
       "content-type": "application/json; charset=utf-8",
       "access-control-allow-origin": ALLOWED_ORIGIN,
       "cache-control": "no-store",
+      "vary": "Origin",
     },
   });
+}
+
+function normalizeSymbol(value) {
+  return typeof value === "string" ? value.trim().toUpperCase() : "";
+}
+
+async function discoverSlot(env) {
+  const fallback = String(env.XGLOBAL_SLOT || "mybroker-8").trim();
+  try {
+    const response = await fetch(TENANT_URL, {
+      headers: { Accept: "application/json" },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!response.ok) return fallback;
+    const tenant = await response.json();
+    return typeof tenant.symbolSlotName === "string" && tenant.symbolSlotName.trim()
+      ? tenant.symbolSlotName.trim()
+      : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+async function resolvePublicAggregatorKey(env, forceRefresh = false) {
+  if (!forceRefresh && env.XGLOBAL_SYMBOL_API_KEY) {
+    return String(env.XGLOBAL_SYMBOL_API_KEY).trim();
+  }
+  const htmlResponse = await fetch(TRADEROOM_URL, {
+    headers: { Accept: "text/html" },
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!htmlResponse.ok) throw new Error(`Traderoom HTTP ${htmlResponse.status}`);
+  const html = await htmlResponse.text();
+  const scriptMatch = html.match(/src=["']([^"']*\/assets\/index-[^"']+\.js)["']/i);
+  if (!scriptMatch?.[1]) throw new Error("PUBLIC_BUNDLE_NOT_FOUND");
+  const bundleUrl = new URL(scriptMatch[1], TRADEROOM_URL);
+  if (bundleUrl.hostname !== DOMAIN) throw new Error("UNEXPECTED_PUBLIC_BUNDLE_HOST");
+  const bundleResponse = await fetch(bundleUrl, {
+    headers: { Accept: "application/javascript, text/javascript" },
+    signal: AbortSignal.timeout(12000),
+  });
+  if (!bundleResponse.ok) throw new Error(`Public bundle HTTP ${bundleResponse.status}`);
+  const bundle = await bundleResponse.text();
+  const keyMatch = bundle.match(
+    /symbol-prices-aggregator\.mybrokerdev\.com[\s\S]{0,260}?["']api-key["']\s*:\s*["']([^"']+)["']/
+  );
+  if (!keyMatch?.[1]) throw new Error("PUBLIC_AGGREGATOR_KEY_NOT_FOUND");
+  return keyMatch[1];
+}
+
+async function discoverOpenSymbols(env) {
+  const slot = await discoverSlot(env);
+  let key = await resolvePublicAggregatorKey(env);
+  const catalogUrl = `${AGGREGATOR_BASE}/symbols?slot=${encodeURIComponent(slot)}`;
+  let response = await fetch(catalogUrl, {
+    headers: { "api-key": key, Accept: "application/json" },
+    signal: AbortSignal.timeout(10000),
+  });
+  if (response.status === 401 || response.status === 403) {
+    key = await resolvePublicAggregatorKey(env, true);
+    response = await fetch(catalogUrl, {
+      headers: { "api-key": key, Accept: "application/json" },
+      signal: AbortSignal.timeout(10000),
+    });
+  }
+  if (!response.ok) throw new Error(`XGLOBAL_CATALOG_HTTP_${response.status}`);
+  const body = await response.json();
+  const rows = Array.isArray(body) ? body : Array.isArray(body?.data) ? body.data : [];
+  const assets = rows.map((row) => ({
+    ticker: normalizeSymbol(row?.ticker),
+    type: String(row?.type || "").trim().toLowerCase(),
+    active: row?.active === true,
+    marketClosed: row?.marketClosed === true,
+  })).filter((row) =>
+    ALLOWED_SYMBOLS.has(row.ticker) &&
+    row.type === "otc" &&
+    row.active &&
+    !row.marketClosed
+  );
+  return { slot, assets: assets.map((row) => row.ticker) };
 }
 
 export default {
@@ -23,52 +108,53 @@ export default {
     const url = new URL(request.url);
     const origin = request.headers.get("Origin");
 
-    // Public, read-only health endpoint; no browser Origin header is required.
     if (url.pathname === "/health" && request.method === "GET") {
       return json({
         service: "titan-xglobal-transport-bridge",
         service_state: "READY",
         upstream: "XGLOBAL_ONLY",
-        upstream_state: "NOT_TESTED_UNTIL_STREAM_REQUEST",
-        subscription_protocol: "UNVERIFIED",
-        market_data: "NOT_AVAILABLE_FROM_HEALTH_CHECK",
+        subscription_protocol: "IMPLEMENTED_NOT_YET_VERIFIED",
+        market_data: "NOT_CLAIMED_UNTIL_ACK_AND_TICKS",
         paper_only: true,
+        shadow_only: true,
         real_orders: 0,
         live_execution: "DISABLED",
       });
     }
 
     if (url.pathname === "/probe" && request.method === "GET") {
-      if (!env.XGLOBAL_WS_URL) return json({ probe: "NOT_CONFIGURED" }, 503);
+      const symbol = normalizeSymbol(url.searchParams.get("symbol") || "ADAUSDT.OTC");
+      if (!ALLOWED_SYMBOLS.has(symbol)) return json({ error: "UNAUTHORIZED_SYMBOL" }, 400);
+      const slot = await discoverSlot(env);
+      const wsUrl = new URL(env.XGLOBAL_WS_URL || "wss://symbol-ws.mybrokerdev.com/ws");
+      wsUrl.protocol = "wss:";
+      wsUrl.searchParams.set("slot", slot);
       try {
-        const upstreamResponse = await fetch(env.XGLOBAL_WS_URL, {
-          headers: { Upgrade: "websocket" },
-        });
+        const upstreamResponse = await fetch(wsUrl, { headers: { Upgrade: "websocket" } });
         const accepted = upstreamResponse.status === 101 && !!upstreamResponse.webSocket;
         if (upstreamResponse.webSocket) {
-          try { upstreamResponse.webSocket.accept(); upstreamResponse.webSocket.close(1000, "Probe complete"); } catch {}
+          try {
+            upstreamResponse.webSocket.accept();
+            upstreamResponse.webSocket.send(JSON.stringify({ event: "subscribe", pair: symbol }));
+            upstreamResponse.webSocket.close(1000, "Probe complete; ACK/ticks not measured");
+          } catch {}
         }
         return json({
           probe: accepted ? "WEBSOCKET_HANDSHAKE_ACCEPTED" : "WEBSOCKET_HANDSHAKE_NOT_ACCEPTED",
           http_status: upstreamResponse.status,
-          websocket_returned: !!upstreamResponse.webSocket,
-          subscription_protocol: "UNVERIFIED",
+          subscription_frame_sent: accepted,
+          subscription_acknowledged: false,
           ticks_received: 0,
+          note: "Probe confirms handshake and frame dispatch only; it does not prove ACK or live ticks.",
           paper_only: true,
           real_orders: 0,
           live_execution: "DISABLED",
         }, accepted ? 200 : 502);
       } catch (error) {
-        return json({
-          probe: "CONNECTION_ERROR",
-          error: String(error?.message || error),
-          subscription_protocol: "UNVERIFIED",
-          ticks_received: 0,
-        }, 502);
+        return json({ probe: "CONNECTION_ERROR", error: String(error?.message || error) }, 502);
       }
     }
 
-    // Read-only application API. These endpoints never create orders or market signals.
     if (url.pathname.startsWith("/api/")) {
       if (origin !== ALLOWED_ORIGIN) return json({ error: "ORIGIN_NOT_ALLOWED" }, 403);
       if (request.method === "OPTIONS") {
@@ -86,16 +172,33 @@ export default {
       if (request.method !== "GET") return json({ error: "METHOD_NOT_ALLOWED" }, 405);
 
       if (url.pathname === "/api/assets") {
-        return json({ assets: [...ALLOWED_SYMBOLS], source: "AUTHORIZED_STATIC_UNIVERSE", live_prices: false });
+        try {
+          const { slot, assets } = await discoverOpenSymbols(env);
+          return json({
+            assets,
+            slot,
+            source: "XGLOBAL_PUBLIC_SYMBOL_CATALOG",
+            live_prices: false,
+            note: "Catalog availability is not proof of a live subscription or tick.",
+          });
+        } catch (error) {
+          return json({
+            error: "XGLOBAL_CATALOG_UNAVAILABLE",
+            detail: String(error?.message || error),
+            assets: [],
+            live_prices: false,
+          }, 502);
+        }
       }
+
       if (url.pathname === "/api/status") {
         return json({
           service: "titan-xglobal-transport-bridge",
           connector: {
-            state: "HANDSHAKE_VERIFIED",
-            detail: "Teste WebSocket aceito (HTTP 101). Assinatura do ativo e recebimento de ticks ainda não foram validados.",
+            state: "SUBSCRIPTION_IMPLEMENTED_NOT_YET_VERIFIED",
+            detail: "A ponte envia subscribe e filtra ACK/ticks. A conexão só será validada após ACK e atualização de preço recebidos no navegador.",
             upstream: "XGLOBAL_ONLY",
-            subscription_protocol: "UNVERIFIED",
+            subscription_protocol: "event=subscribe, pair=<AUTHORIZED_SYMBOL>",
             ticks_received: 0,
           },
           models: { state: "NOT_CERTIFIED" },
@@ -106,15 +209,17 @@ export default {
           external_fallbacks: "DISABLED",
         });
       }
+
       if (url.pathname === "/api/signal") {
-        const asset = url.searchParams.get("asset") || "";
+        const asset = normalizeSymbol(url.searchParams.get("asset") || "");
         if (!ALLOWED_SYMBOLS.has(asset)) return json({ error: "UNAUTHORIZED_SYMBOL" }, 400);
         return json({
           asset,
           signal: "AGUARDAR",
           certified: false,
-          reason: "AGUARDAR: protocolo de assinatura e ticks reais ainda não validados; nenhum sinal será fabricado.",
+          reason: "AGUARDAR: feed e modelo ainda não possuem certificação estatística independente.",
           paper_only: true,
+          shadow_only: true,
           real_orders: 0,
         });
       }
@@ -122,20 +227,18 @@ export default {
     }
 
     if (origin !== ALLOWED_ORIGIN) return json({ error: "ORIGIN_NOT_ALLOWED" }, 403);
-
-    if (url.pathname !== "/stream" || request.method !== "GET") {
-      return json({ error: "NOT_FOUND" }, 404);
-    }
+    if (url.pathname !== "/stream" || request.method !== "GET") return json({ error: "NOT_FOUND" }, 404);
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
       return json({ error: "WEBSOCKET_UPGRADE_REQUIRED" }, 426);
     }
 
-    const symbol = url.searchParams.get("symbol") || "";
+    const symbol = normalizeSymbol(url.searchParams.get("symbol") || "");
     if (!ALLOWED_SYMBOLS.has(symbol)) return json({ error: "UNAUTHORIZED_SYMBOL" }, 400);
-    if (!env.XGLOBAL_WS_URL) return json({ error: "XGLOBAL_WS_URL_NOT_CONFIGURED" }, 503);
-
-    const id = env.STREAM_BRIDGE.idFromName(crypto.randomUUID());
-    return env.STREAM_BRIDGE.get(id).fetch(request);
+    const slot = await discoverSlot(env);
+    const id = env.STREAM_BRIDGE.idFromName(symbol);
+    const headers = new Headers(request.headers);
+    headers.set("X-XGlobal-Slot", slot);
+    return env.STREAM_BRIDGE.get(id).fetch(new Request(request, { headers }));
   },
 };
 
@@ -146,10 +249,16 @@ export class StreamBridge extends DurableObject {
   }
 
   async fetch(request) {
-    const upstreamUrl = this.env.XGLOBAL_WS_URL;
-    const upstreamResponse = await fetch(upstreamUrl, {
-      headers: { Upgrade: "websocket" },
-    });
+    const url = new URL(request.url);
+    const symbol = normalizeSymbol(url.searchParams.get("symbol") || "");
+    const slot = request.headers.get("X-XGlobal-Slot") || "mybroker-8";
+    if (!ALLOWED_SYMBOLS.has(symbol)) return new Response("Unauthorized symbol", { status: 400 });
+
+    const upstreamUrl = new URL(this.env.XGLOBAL_WS_URL || "wss://symbol-ws.mybrokerdev.com/ws");
+    upstreamUrl.protocol = "wss:";
+    upstreamUrl.searchParams.set("slot", slot);
+
+    const upstreamResponse = await fetch(upstreamUrl, { headers: { Upgrade: "websocket" } });
     const upstream = upstreamResponse.webSocket;
     if (!upstream || upstreamResponse.status !== 101) {
       return new Response("XGlobal upstream refused WebSocket upgrade", { status: 502 });
@@ -158,23 +267,71 @@ export class StreamBridge extends DurableObject {
 
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
-    server.accept({ allowHalfOpen: true });
+    server.accept();
 
+    let closed = false;
     const closeBoth = (code = 1000, reason = "Connection closed") => {
+      if (closed) return;
+      closed = true;
       try { if (server.readyState < WebSocket.CLOSING) server.close(code, reason); } catch {}
       try { if (upstream.readyState < WebSocket.CLOSING) upstream.close(code, reason); } catch {}
     };
 
-    server.addEventListener("message", (event) => {
-      if (upstream.readyState === WebSocket.OPEN) upstream.send(event.data);
-    });
     upstream.addEventListener("message", (event) => {
-      if (server.readyState === WebSocket.OPEN) server.send(event.data);
+      let message;
+      try { message = JSON.parse(String(event.data)); } catch {
+        return;
+      }
+
+      if (message?.event === "ping") {
+        // Forward the application ping; the browser replies with pong through the relay.
+        if (server.readyState === WebSocket.OPEN) server.send(JSON.stringify(message));
+        return;
+      }
+
+      if (message?.type === "subscribed") {
+        const ticker = normalizeSymbol(message.ticker);
+        if (ticker === symbol && server.readyState === WebSocket.OPEN) server.send(JSON.stringify(message));
+        return;
+      }
+
+      if (message?.event === "symbol.price.update" && message.payload) {
+        const pairName = normalizeSymbol(message.payload.pair);
+        const price = Number(message.payload.closePrice);
+        const time = Number(message.payload.time);
+        if (
+          pairName === symbol &&
+          Number.isFinite(price) && price > 0 &&
+          Number.isFinite(time) && time >= 1_000_000_000_000 &&
+          time <= Date.now() + 120_000 &&
+          server.readyState === WebSocket.OPEN
+        ) {
+          server.send(JSON.stringify(message));
+        }
+        return;
+      }
+
+      if (message?.error || message?.status === "error" || message?.event === "error") {
+        if (server.readyState === WebSocket.OPEN) server.send(JSON.stringify(message));
+      }
     });
+
+    server.addEventListener("message", (event) => {
+      let message;
+      try { message = JSON.parse(String(event.data)); } catch { return; }
+      // Only application-level heartbeat frames are accepted from the browser.
+      if (message?.event === "ping" || message?.event === "pong") {
+        if (upstream.readyState === WebSocket.OPEN) upstream.send(JSON.stringify(message));
+      }
+    });
+
     server.addEventListener("close", (event) => closeBoth(event.code || 1000, "Browser disconnected"));
     upstream.addEventListener("close", (event) => closeBoth(event.code || 1011, "XGlobal disconnected"));
     server.addEventListener("error", () => closeBoth(1011, "Browser WebSocket error"));
     upstream.addEventListener("error", () => closeBoth(1011, "XGlobal WebSocket error"));
+
+    // The recovered XGlobal subscription contract: one JSON frame per authorized ticker.
+    upstream.send(JSON.stringify({ event: "subscribe", pair: symbol }));
 
     return new Response(null, { status: 101, webSocket: client });
   }

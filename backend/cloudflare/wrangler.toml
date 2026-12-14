@@ -1,9 +1,10 @@
-name = "titan-xglobal-transport"
+name = "xglobal-otc-ai-live"
 main = "src/index.js"
 compatibility_date = "2026-12-13"
 
 [vars]
-XGLOBAL_WS_URL = "https://symbol-ws.mybrokerdev.com/ws?slot=mybroker-8"
+XGLOBAL_WS_URL = "wss://symbol-ws.mybrokerdev.com/ws"
+XGLOBAL_SLOT = "mybroker-8"
 
 [[durable_objects.bindings]]
 name = "STREAM_BRIDGE"
@@ -12,3 +13,5 @@ class_name = "StreamBridge"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["StreamBridge"]
+
+[previews]
