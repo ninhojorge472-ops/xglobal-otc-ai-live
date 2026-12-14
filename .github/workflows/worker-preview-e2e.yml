@@ -1,0 +1,187 @@
+name: TITAN preview Worker and browser E2E (read-only)
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/worker-preview-e2e.yml"
+      - "backend/cloudflare/src/**"
+      - "backend/cloudflare/wrangler.toml"
+      - "web/app.js"
+      - "web/index.html"
+      - "web/app.css"
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  preview-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      PAPER_ONLY: ACTIVE
+      XGLOBAL_ONLY: ACTIVE
+      SHADOW_ONLY: "true"
+      REAL_ORDERS: "0"
+      LIVE_EXECUTION: DISABLED
+      EXTERNAL_FALLBACKS_DISABLED: "true"
+      SYNTHETIC_DATA: PROHIBITED
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+      PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      GH_TOKEN: ${{ github.token }}
+      PAGES_URL: https://ninhojorge472-ops.github.io/xglobal-otc-ai-live/
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install browser test runtime
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+      - name: Discover this commit's Cloudflare Preview URL and validate REST + browser stream
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          import { chromium } from "playwright";
+
+          const repo = process.env.GITHUB_REPOSITORY;
+          const token = process.env.GH_TOKEN;
+          const headSha = process.env.PR_HEAD_SHA;
+          const origin = new URL(process.env.PAGES_URL).origin;
+          const symbols = new Set([
+            "ADAUSDT.OTC", "BTCUSDT.OTC", "ETHUSDT.OTC", "SOLUSDT.OTC",
+            "XRPUSDT.OTC", "EURUSD.OTC", "GBPUSD.OTC", "EURGBP.OTC",
+            "USDJPY.OTC", "GOOGLUSDT.OTC"
+          ]);
+          const symbol = "BTCUSDT.OTC";
+
+          async function getPreview() {
+            for (let attempt = 0; attempt < 18; attempt++) {
+              const response = await fetch(
+                `https://api.github.com/repos/${repo}/issues/${process.env.PR_NUMBER}/comments?per_page=100`,
+                { headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json" } }
+              );
+              if (!response.ok) throw new Error(`GitHub comments API HTTP ${response.status}`);
+              const comments = await response.json();
+              for (const comment of comments) {
+                const marker = comment.body?.match(/#(eyJ[A-Za-z0-9+/=]+)/);
+                if (!marker) continue;
+                try {
+                  const data = JSON.parse(Buffer.from(marker[1], "base64").toString("utf8"));
+                  const row = data.rows?.find(x => x.commit_hash === headSha && x.status === "Deployed");
+                  if (row?.deployment_urls?.[0]) return row.deployment_urls[0].replace(/\/$/, "");
+                } catch {}
+              }
+              await new Promise(resolve => setTimeout(resolve, 10000));
+            }
+            throw new Error("Cloudflare Preview URL for this exact PR commit was not published in the PR bot comment.");
+          }
+
+          const worker = await getPreview();
+          console.log(JSON.stringify({ stage: "PREVIEW_DISCOVERED", worker, origin, headSha }));
+
+          async function request(path, needsOrigin = true) {
+            const headers = { Accept: "application/json" };
+            if (needsOrigin) headers.Origin = origin;
+            const response = await fetch(worker + path, { headers, signal: AbortSignal.timeout(20000) });
+            const text = await response.text();
+            let body;
+            try { body = JSON.parse(text); } catch { body = text.slice(0, 300); }
+            console.log(JSON.stringify({
+              stage: "REST",
+              path,
+              status: response.status,
+              cors: response.headers.get("access-control-allow-origin"),
+              body
+            }));
+            return { response, body };
+          }
+
+          const health = await request("/health", false);
+          if (!health.response.ok) throw new Error("/health failed");
+          for (const path of ["/api/assets", "/api/status", `/api/signal?asset=${encodeURIComponent(symbol)}`]) {
+            const result = await request(path);
+            if (!result.response.ok) throw new Error(`${path} returned HTTP ${result.response.status}`);
+            if (result.response.headers.get("access-control-allow-origin") !== origin) {
+              throw new Error(`${path} did not return the configured GitHub Pages CORS origin`);
+            }
+          }
+          const probe = await request(`/probe?symbol=${encodeURIComponent(symbol)}`);
+          if (!probe.response.ok || probe.body?.probe !== "LIVE_TICKS_CONFIRMED") {
+            throw new Error("Worker /probe did not confirm matching ACK and a fresh valid tick.");
+          }
+
+          const appJs = fs.readFileSync("web/app.js", "utf8");
+          const browser = await chromium.launch({ headless: true });
+          try {
+            const page = await browser.newPage();
+            const pageErrors = [];
+            const consoleErrors = [];
+            const stream = { opened: false, ack: false, validTick: false, closed: false };
+            page.on("pageerror", error => pageErrors.push(error.message));
+            page.on("console", message => {
+              if (message.type() === "error") consoleErrors.push(message.text());
+            });
+            page.on("websocket", socket => {
+              let parsedUrl;
+              try { parsedUrl = new URL(socket.url()); } catch { return; }
+              if (parsedUrl.pathname !== "/stream") return;
+              stream.opened = true;
+              socket.on("framereceived", frame => {
+                let message;
+                try { message = JSON.parse(String(frame.payload)); } catch { return; }
+                if (message?.type === "subscribed" && String(message.ticker || "").toUpperCase() === symbol) {
+                  stream.ack = true;
+                }
+                if (message?.event === "symbol.price.update" && message.payload?.pair === symbol) {
+                  const price = Number(message.payload.closePrice);
+                  const time = Number(message.payload.time);
+                  const age = Date.now() - time;
+                  if (Number.isFinite(price) && price > 0 && Number.isFinite(time) &&
+                      time >= 1e12 && age >= -120000 && age <= 25000) stream.validTick = true;
+                }
+              });
+              socket.on("close", () => { stream.closed = true; });
+            });
+
+            await page.route("**/app.js", route => route.fulfill({
+              status: 200,
+              contentType: "application/javascript; charset=utf-8",
+              body: `window.TITAN_API_BASE = ${JSON.stringify(worker)};\n${appJs}`
+            }));
+            await page.goto(process.env.PAGES_URL, { waitUntil: "domcontentloaded", timeout: 30000 });
+            await page.waitForFunction(() => {
+              const select = document.querySelector("#asset-select");
+              return select && !select.disabled && select.options.length > 0;
+            }, { timeout: 30000 });
+            await page.waitForTimeout(30000);
+
+            const ui = await page.evaluate(() => ({
+              title: document.title,
+              selectedAsset: document.querySelector("#asset-select")?.value || null,
+              assets: Array.from(document.querySelector("#asset-select")?.options || []).map(x => x.value),
+              candleSvg: Boolean(document.querySelector("#live-candles")),
+              candleCount: document.querySelectorAll("#live-candles rect").length,
+              chartEmptyHidden: document.querySelector(".chart-empty")?.hidden === true,
+              price: document.querySelector(".chart-price strong")?.textContent || null,
+              status: document.querySelector("#connection-title")?.textContent || null,
+              metric: document.querySelector("#connection-metric")?.textContent || null
+            }));
+            console.log(JSON.stringify({ stage: "BROWSER_E2E", stream, ui, pageErrors, consoleErrors }));
+
+            if (!stream.opened || !stream.ack || !stream.validTick) {
+              throw new Error("Browser /stream did not prove open + matching ACK + fresh valid tick.");
+            }
+            if (!ui.candleSvg || ui.candleCount < 1 || !ui.chartEmptyHidden) {
+              throw new Error("Frontend did not render at least one real-tick candle.");
+            }
+            if (pageErrors.length) throw new Error("Frontend page errors were detected.");
+          } finally {
+            await browser.close();
+          }
+          console.log("PASS: Worker REST, Worker probe, browser ACK/tick relay, and real-tick chart rendering.");
+          NODE
