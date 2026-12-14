@@ -204,7 +204,7 @@ export default {
           paper_only: true,
           real_orders: 0,
           live_execution: "DISABLED",
-        }, accepted ? 200 : 502);
+        }, subscriptionAcknowledged && ticksReceived > 0 ? 200 : 502);
       } catch (error) {
         return json({ probe: "CONNECTION_ERROR", error: String(error?.message || error) }, 502);
       }
