@@ -33,7 +33,7 @@ function updateFeedStatus(asset, status) {
       if (cell) {
         cell.replaceChildren();
         const badge = document.createElement("span");
-        badge.className = "feed-status";
+        badge.className = status === "Recebendo ticks" ? "feed-status live" : "feed-status";
         badge.textContent = status;
         cell.append(badge);
       }
@@ -102,9 +102,19 @@ function renderCandles() {
   const grouped = new Map();
   for (const tick of tickHistory) {
     const key = Math.floor(tick.time / interval) * interval;
+    const p = tick.payload || {};
+    const open = Number(p.openPrice), high = Number(p.highPrice), low = Number(p.lowPrice);
+    const validOHLC = [open,high,low].every(Number.isFinite) && open > 0 && high > 0 && low > 0 && high >= Math.max(open,tick.price) && low <= Math.min(open,tick.price);
+    const tickOpen = validOHLC ? open : tick.price;
+    const tickHigh = validOHLC ? high : tick.price;
+    const tickLow = validOHLC ? low : tick.price;
     let c = grouped.get(key);
-    if (!c) grouped.set(key, {time:key, open:tick.price, high:tick.price, low:tick.price, close:tick.price});
-    else { c.high = Math.max(c.high,tick.price); c.low = Math.min(c.low,tick.price); c.close = tick.price; }
+    if (!c) grouped.set(key, {time:key, open:tickOpen, high:tickHigh, low:tickLow, close:tick.price});
+    else {
+      c.high = Math.max(c.high,tickHigh);
+      c.low = Math.min(c.low,tickLow);
+      c.close = tick.price;
+    }
   }
   const candles = [...grouped.values()].slice(-70);
   if (!candles.length) { empty.hidden = false; return; }
@@ -164,7 +174,7 @@ function showLiveTick(asset, payload) {
 
   if (eventTime < lastAcceptedEventTime) return;
   lastAcceptedEventTime = eventTime;
-  tickHistory.push({time:eventTime,price});
+  tickHistory.push({time:eventTime,price,payload:{openPrice:payload.openPrice,highPrice:payload.highPrice,lowPrice:payload.lowPrice}});
   if (tickHistory.length > 3000) tickHistory.splice(0,tickHistory.length-3000);
   tickCount += 1;
   lastValidTickAt = now;
