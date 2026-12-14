@@ -184,3 +184,5 @@ td:first-child { color: #d3dcdf; font-weight: 600; }
   .chart-toolbar { margin: 0 12px; gap: 10px; font-size: 8px; }.chart-area { margin: 0 12px; }.chart-footer { padding: 0 12px; font-size: 8px; }
   .page-footer { gap: 8px; flex-direction: column; }
 }
+
+.chart-empty[hidden]{display:none}.timeframe-select button{cursor:pointer}.timeframe-select button:hover{color:#d5e3dd;background:#1b2a24}.timeframe-select button:focus-visible{outline:1px solid var(--green);outline-offset:2px}.tiny-green-dot{width:5px;height:5px;display:inline-block;margin-right:5px;border-radius:50%;background:var(--green)}
