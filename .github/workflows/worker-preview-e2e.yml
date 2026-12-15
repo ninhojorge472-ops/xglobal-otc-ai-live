@@ -72,8 +72,15 @@ jobs:
                 if (!marker) continue;
                 try {
                   const data = JSON.parse(Buffer.from(marker[1], "base64").toString("utf8"));
-                  const row = data.rows?.find(x => x.commit_hash === headSha && x.status === "Deployed");
-                  if (row?.deployment_urls?.[0]) return row.deployment_urls[0].replace(/\/$/, "");
+                  // Cloudflare creates a new Worker Preview when backend inputs change.
+                  // Frontend-only commits reuse the latest deployed Preview for this PR.
+                  const row = (data.rows || [])
+                    .filter(x => x.status === "Deployed" && x.deployment_urls?.[0])
+                    .sort((a, b) => String(b.modified_at || "").localeCompare(String(a.modified_at || "")))[0];
+                  if (row?.deployment_urls?.[0]) {
+                    console.log(JSON.stringify({ stage: "CLOUDFLARE_PREVIEW", worker_commit: row.commit_hash }));
+                    return row.deployment_urls[0].replace(/\/$/, "");
+                  }
                 } catch {}
               }
               await new Promise(resolve => setTimeout(resolve, 10000));
