@@ -74,3 +74,13 @@ test("Brier metrics reject invalid probabilities, labels, and mismatched arrays"
   assert.throws(() => brierScore([1.1], [1]), RangeError);
   assert.throws(() => brierScore([0.5], [2]), RangeError);
 });
+
+
+test("minimum accuracy screen requires both observed rate and adjusted lower bound >= 80%", async () => {
+  const { passesMinimumAccuracy } = await import("../scripts/statistics.mjs");
+  assert.equal(passesMinimumAccuracy(0.82, 0.80), true);
+  assert.equal(passesMinimumAccuracy(0.79, 0.85), false);
+  assert.equal(passesMinimumAccuracy(0.90, 0.79), false);
+  assert.equal(passesMinimumAccuracy(null, null), false);
+  assert.throws(() => passesMinimumAccuracy(0.9, 0.9, 1), RangeError);
+});
