@@ -408,7 +408,9 @@ jobs:
             if (mobile.horizontalOverflow || mobile.chartWidth < 250) {
               throw new Error("Mobile viewport has horizontal overflow or an unusably narrow chart.");
             }
-            if (pageErrors.length) throw new Error("Frontend page errors were detected.");
+            if (pageErrors.length || consoleErrors.length) {
+              throw new Error(`Frontend browser errors were detected. pageErrors=${JSON.stringify(pageErrors)} consoleErrors=${JSON.stringify(consoleErrors)}`);
+            }
           } finally {
             await browser.close();
           }
