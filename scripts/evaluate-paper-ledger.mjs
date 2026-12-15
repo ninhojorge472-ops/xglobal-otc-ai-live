@@ -261,6 +261,16 @@ for (const [index, row] of rows.entries()) {
   }
 }
 
+const chronologyByHypothesis = new Map();
+for (const row of [...rows].sort((a, b) => a.prediction_time_ms - b.prediction_time_ms)) {
+  const key = hypothesisKey(row);
+  const previous = chronologyByHypothesis.get(key);
+  if (previous && row.prediction_time_ms <= previous.settled_time_ms) {
+    fail(`Hypothesis ${key}: overlapping or unresolved OOS signals are not independent observations`);
+  }
+  chronologyByHypothesis.set(key, row);
+}
+
 const groups = new Map();
 for (const row of rows) {
   const key = hypothesisKey(row);
