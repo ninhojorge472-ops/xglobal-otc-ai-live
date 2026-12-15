@@ -115,6 +115,9 @@ jobs:
                 const previewUrl = new URL(preview.worker);
                 if (previewUrl.protocol !== "https:" || !previewUrl.hostname.endsWith(".workers.dev")) continue;
                 try {
+                  if (fs.existsSync(".git/shallow")) {
+                    execFileSync("git", ["fetch", "--no-tags", "--unshallow", "origin"], { stdio: "ignore" });
+                  }
                   execFileSync("git", ["fetch", "--no-tags", "origin", workerCommit], { stdio: "ignore" });
                   execFileSync("git", ["merge-base", "--is-ancestor", workerCommit, headSha], { stdio: "ignore" });
                   execFileSync("git", ["diff", "--quiet", workerCommit, headSha, "--",
