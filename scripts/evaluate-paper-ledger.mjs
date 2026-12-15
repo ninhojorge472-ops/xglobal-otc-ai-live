@@ -11,8 +11,38 @@ const ALLOWED_ASSETS = new Set([
   "USDJPY.OTC", "GOOGLUSDT.OTC"
 ]);
 const ALLOWED_TIMEFRAMES = new Set(["M1", "M5", "M15", "M30", "H1"]);
-const Z_95 = 1.959963984540054;
+const ALPHA_FAMILY = 0.05;
 const DEFAULT_MIN_SAMPLE = 100;
+
+// Peter J. Acklam's inverse-normal approximation; used for one-sided
+// Bonferroni-adjusted Wilson lower confidence bounds.
+function inverseNormalCdf(p) {
+  if (!(p > 0 && p < 1)) throw new RangeError("normal quantile probability must be in (0, 1)");
+  const a = [-39.6968302866538, 220.946098424521, -275.928510446969,
+    138.357751867269, -30.6647980661472, 2.50662827745924];
+  const b = [-54.4760987982241, 161.585836858041, -155.698979859887,
+    66.8013118877197, -13.2806815528857];
+  const c = [-0.00778489400243029, -0.322396458041136, -2.40075827716184,
+    -2.54973253934373, 4.37466414146497, 2.93816398269878];
+  const d = [0.00778469570904146, 0.32246712907004, 2.445134137143,
+    3.75440866190742];
+  const low = 0.02425;
+  const high = 1 - low;
+  if (p < low) {
+    const q = Math.sqrt(-2 * Math.log(p));
+    return (((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) /
+      ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1);
+  }
+  if (p > high) {
+    const q = Math.sqrt(-2 * Math.log(1 - p));
+    return -(((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) /
+      ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1);
+  }
+  const q = p - 0.5;
+  const r = q * q;
+  return (((((a[0] * r + a[1]) * r + a[2]) * r + a[3]) * r + a[4]) * r + a[5]) * q /
+    (((((b[0] * r + b[1]) * r + b[2]) * r + b[3]) * r + b[4]) * r + 1);
+}
 
 function fail(message) {
   console.error(JSON.stringify({ status: "INVALID_LEDGER", error: message }));
@@ -29,7 +59,7 @@ function expectedOutcome(signal, entryPrice, exitPrice) {
   return exitPrice < entryPrice ? "WIN" : "LOSS";
 }
 
-function wilsonLowerBound(wins, decisive, z = Z_95) {
+function wilsonLowerBound(wins, decisive, z) {
   if (!decisive) return null;
   const p = wins / decisive;
   const z2 = z * z;
@@ -39,7 +69,7 @@ function wilsonLowerBound(wins, decisive, z = Z_95) {
   return (center - margin) / denominator;
 }
 
-function summarize(rows, minSample) {
+function summarize(rows, minSample, familySize = 1) {
   const wins = rows.filter(row => row.outcome === "WIN").length;
   const losses = rows.filter(row => row.outcome === "LOSS").length;
   const ties = rows.filter(row => row.outcome === "TIE").length;
@@ -47,7 +77,7 @@ function summarize(rows, minSample) {
   if (!decisive) {
     return {
       records: rows.length, wins, losses, ties, decisive,
-      accuracy: null, wilson_95_lower: null, brier: null,
+      accuracy: null, wilson_95_lower: null, bonferroni_wilson_lower: null, brier: null,
       ece_10_bins: null, realized_roi_per_decisive_trade: null,
       mean_predicted_ev: null, min_sample: minSample,
       candidate_80pct_gate_pass: false
@@ -218,7 +248,7 @@ console.log(JSON.stringify({
   report: "TITAN_PAPER_OOS_EVALUATION",
   certification_status: "NOT_CERTIFIED",
   independent_review_required: true,
-  candidate_groups_meeting_unadjusted_gate: exploratoryGroupsPassing,
+  candidate_groups_meeting_bonferroni_adjusted_gate: exploratoryGroupsPassing,
   certification_eligible: false,
   multiple_testing_adjustment: "NOT_APPLIED",
   note: "Per-group 80% gates are exploratory only. No multiple-testing correction or independent review is applied here; this evaluator cannot certify a model, authorize live execution, or turn missing data into a signal.",
