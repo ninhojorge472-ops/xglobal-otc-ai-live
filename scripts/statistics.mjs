@@ -79,13 +79,3 @@ export function brierSkillScore(modelBrier, baselineBrier) {
   if (!Number.isFinite(modelBrier) || modelBrier < 0 || !Number.isFinite(baselineBrier) || baselineBrier <= 0) return null;
   return 1 - modelBrier / baselineBrier;
 }
-
-/** A candidate clears the accuracy floor only when both the point estimate
- * and the adjusted lower confidence bound meet the preregistered minimum. */
-export function passesMinimumAccuracy(observedAccuracy, adjustedLowerBound, minimum = 0.8) {
-  if (!Number.isFinite(minimum) || minimum <= 0 || minimum >= 1) {
-    throw new RangeError("minimum accuracy must be between 0 and 1");
-  }
-  return Number.isFinite(observedAccuracy) && Number.isFinite(adjustedLowerBound) &&
-    observedAccuracy >= minimum && adjustedLowerBound >= minimum;
-}
