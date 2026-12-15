@@ -168,8 +168,18 @@ jobs:
                   let workerSourceMatches = false;
                   if (workerCommit && /^[0-9a-f]{40}$/i.test(workerCommit)) {
                     try {
+                      if (fs.existsSync(".git/shallow")) {
+                        execFileSync("git", ["fetch", "--no-tags", "--unshallow", "origin"], { stdio: "ignore" });
+                      }
                       execFileSync("git", ["fetch", "--no-tags", "origin", workerCommit], { stdio: "ignore" });
-                      execFileSync("git", ["merge-base", "--is-ancestor", workerCommit, headSha], { stdio: "ignore" });
+                      try {
+                        execFileSync("git", ["merge-base", "--is-ancestor", workerCommit, headSha], { stdio: "ignore" });
+                      } catch {
+                        execFileSync("git", ["merge-base", "--is-ancestor", headSha, workerCommit], { stdio: "ignore" });
+                      }
+                      // A deployed preview may be based on a later PR commit if only
+                      // docs/frontend/workflow files changed; exact Worker source parity
+                      // in either ancestry direction is the safety condition.
                       execFileSync("git", ["diff", "--quiet", workerCommit, headSha, "--", "backend/cloudflare/src", "backend/cloudflare/wrangler.toml"], { stdio: "ignore" });
                       workerSourceMatches = true;
                     } catch {
