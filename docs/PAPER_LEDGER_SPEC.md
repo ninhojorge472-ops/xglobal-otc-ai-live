@@ -37,7 +37,7 @@ node scripts/evaluate-paper-ledger.mjs /path/to/actual-oos-ledger.jsonl 100
 ## Metrics
 
 - Decisive accuracy = wins / (wins + losses); ties are reported separately.
-- 95% Wilson lower confidence bound.
+- One-sided 95% Wilson lower confidence bound, plus Bonferroni-adjusted one-sided Wilson lower bounds across observed asset/timeframe/model groups. The adjusted gate is conservative screening only; the OOS family must be preregistered before evaluation.
 - Brier score and 10-bin expected calibration error.
 - Realized net return per decisive PAPER trade, using each record's payout.
 - Mean predicted expected value: `p × payout − (1 − p)`.
@@ -47,8 +47,8 @@ node scripts/evaluate-paper-ledger.mjs /path/to/actual-oos-ledger.jsonl 100
 
 ## Non-negotiable interpretation
 
-- A per-group gate is exploratory only; the script does not certify a model.
-- Multiple-testing correction across assets/timeframes/models is not implemented in this utility and must be completed before selecting a “best” subgroup.
+- A Bonferroni-adjusted per-group gate is still exploratory only; the script does not certify a model.
+- Bonferroni family-wise adjustment is implemented for the observed group count. This does not replace preregistration, protection of an untouched OOS family, or independent statistical review; data-dependent group definitions and repeated peeking can still invalidate inference.
 - An untouched OOS partition must be preregistered and protected from tuning.
 - Missing records, stale ticks, duplicate event IDs, invalid timestamps, synthetic rows, non-XGlobal rows, and price/outcome inconsistencies are rejected.
 - A successful report does not prove future profitability and does not authorize live execution.
