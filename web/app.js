@@ -280,6 +280,15 @@ function connectPassiveStream(asset) {
         updateFeedStatus(asset, "Sem tick recente");
         setConnection("Feed sem atualização recente", `${asset} · último tick há ${Math.round((Date.now() - lastValidTickAt) / 1000)} s.`, "DADOS ANTIGOS", false);
       }
+      // Heartbeats prove transport liveness, not market-data liveness. Close a
+      // subscribed stream if no fresh price tick arrives within 45 seconds.
+      const marketDataAge = acknowledged
+        ? Date.now() - (lastValidTickAt || acknowledgedAt)
+        : 0;
+      if (acknowledged && marketDataAge > 45_000) {
+        socket.close(4004, "XGlobal market tick timeout");
+        return;
+      }
       if (age > 45_000) socket.close(4000, "Upstream heartbeat/data timeout");
     }, 5_000);
   });
