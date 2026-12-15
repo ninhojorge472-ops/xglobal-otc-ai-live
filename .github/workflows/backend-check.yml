@@ -8,6 +8,7 @@ on:
       - "web/app.css"
       - "web/candle-time.js"
       - "tests/**"
+      - "scripts/**"
       - ".github/workflows/backend-check.yml"
   pull_request:
     paths:
@@ -36,3 +37,5 @@ jobs:
         run: node --check web/candle-time.js
       - name: Test candle clock boundaries for all supported timeframes
         run: node --test tests/candle-time.test.cjs
+      - name: Check offline PAPER evaluator syntax
+        run: node --check scripts/evaluate-paper-ledger.mjs
