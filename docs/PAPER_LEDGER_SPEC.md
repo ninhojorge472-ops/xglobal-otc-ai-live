@@ -8,7 +8,7 @@ The offline evaluator is in `scripts/evaluate-paper-ledger.mjs`, with statistica
 
 A deterministic replay utility is in `scripts/replay-paper-ledger.mjs`. It consumes two operator-supplied JSONL files: captured, timestamped XGlobal ticks (including the exact raw WebSocket payload and a recomputed SHA-256 digest) and actually issued, preregistered OOS PAPER signals. It rejects synthetic/non-XGlobal rows, duplicate IDs or asset/timestamp observations, out-of-order ticks, stale data, unauthorized symbols/timeframes, missing model hashes, missing preregistration IDs, and missing entry/expiry ticks. It selects the first fresh tick at or after entry and expiry (maximum 120-second alignment) and writes settled JSONL rows to stdout only. It does not generate signals or market data, persist results, or place orders. It is syntax-checked in CI; no actual replay can be run until real capture and issued OOS signal files exist.
 
-A standalone SQLite/D1-compatible schema draft is in `backend/cloudflare/migrations/paper-ledger-schema.sql`. It defines separate source-tick, preregistration, signal, and audit tables; foreign-key links to observed entry/exit ticks; immutable append-only triggers; and outcome/provenance constraints. A syntax-only validator runs against an in-memory empty SQLite database and inserts no market data.
+A standalone SQLite/D1-compatible schema draft is in `backend/cloudflare/migrations/paper-ledger-schema.sql`. It defines separate source-tick, preregistration, signal, and audit tables; composite foreign-key links to observed entry/exit ticks including exact raw payload retention and SHA-256 digests; immutable append-only triggers; and outcome/provenance constraints. A syntax-only validator runs against an in-memory empty SQLite database and inserts no market data.
 
 **Important:** this schema is not bound to the Worker, no D1 database has been provisioned, and no durable ledger is connected. It must be reviewed and applied only to a separately provisioned, access-controlled PAPER database. It must never be pointed at the protected operational or historical databases.
 
@@ -32,6 +32,7 @@ Required fields:
 - `entry_price`, `exit_price`: positive observed XGlobal prices.
 - `entry_tick_time_ms`, `exit_tick_time_ms`: source tick timestamps close to entry/expiry.
 - `entry_source_event_id`, `exit_source_event_id`: distinct source event identifiers.
+- `entry_payload_sha256`, `exit_payload_sha256`: verified SHA-256 digests of the exact raw source WebSocket payloads.
 - `outcome`: `WIN`, `LOSS`, or `TIE`, checked against signal direction and entry/exit prices.
 - `payout`: decimal net payout ratio in (0, 1], for example 0.85.
 
@@ -54,7 +55,7 @@ node scripts/evaluate-paper-ledger.mjs /path/to/actual-oos-ledger.jsonl /path/to
 ## Metrics
 
 - Decisive accuracy = wins / (wins + losses); ties are reported separately.
-- One-sided 95% Wilson lower confidence bound, plus Bonferroni-adjusted one-sided Wilson lower bounds across observed asset/timeframe/model groups. The adjusted gate is conservative screening only; the OOS family must be preregistered before evaluation.
+- One-sided 95% Wilson lower confidence bound, plus Bonferroni-adjusted one-sided Wilson lower bounds across the complete locked preregistered hypothesis family. The adjusted gate is conservative screening only; the OOS family must be preregistered before evaluation.
 - Brier score and 10-bin expected calibration error.
 - Realized net return per decisive PAPER trade, using each record's payout.
 - Mean predicted expected value: `p × payout − (1 − p)`.
@@ -65,7 +66,7 @@ node scripts/evaluate-paper-ledger.mjs /path/to/actual-oos-ledger.jsonl /path/to
 ## Non-negotiable interpretation
 
 - A Bonferroni-adjusted per-group gate is still exploratory only; the script does not certify a model.
-- Bonferroni family-wise adjustment is implemented for the observed group count. This does not replace preregistration, protection of an untouched OOS family, or independent statistical review; data-dependent group definitions and repeated peeking can still invalidate inference.
+- Bonferroni family-wise adjustment uses the complete preregistered family size, including hypotheses with no observed rows. This does not replace preregistration, protection of an untouched OOS family, or independent statistical review; data-dependent group definitions and repeated peeking can still invalidate inference.
 - An untouched OOS partition must be preregistered and protected from tuning.
 - Missing records, stale ticks, duplicate event IDs, invalid timestamps, synthetic rows, non-XGlobal rows, and price/outcome inconsistencies are rejected.
 - A successful report does not prove future profitability and does not authorize live execution.
