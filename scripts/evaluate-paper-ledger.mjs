@@ -42,7 +42,9 @@ function summarize(rows, minSample, familySize = 1) {
       accuracy: null, wilson_95_lower: null, bonferroni_wilson_lower: null,
       brier: null, baseline_brier: null, brier_skill_score: null,
       ece_10_bins: null, realized_roi_per_decisive_trade: null,
-      mean_predicted_ev: null, min_sample: minSample, multiple_testing_family_size: familySize,
+      mean_predicted_ev: null, min_sample: minSample, minimum_accuracy_target: 0.8,
+      multiple_testing_family_size: familySize,
+      candidate_accuracy_screen: false,
       candidate_positive_ev_screen: false
     };
   }
@@ -98,8 +100,12 @@ function summarize(rows, minSample, familySize = 1) {
   const adjustedAlpha = ALPHA_FAMILY / familySize;
   const adjustedZ = inverseNormalCdf(1 - adjustedAlpha);
   const adjustedLower = wilsonLowerBound(wins, decisive, adjustedZ);
-  // Exploratory screen only: no fixed 80% hit-rate threshold and no auto-certification.
-  const positiveEvScreen = decisive >= minSample && roi > 0 && predictedEv > 0 && brierSkill > 0;
+  // The user's minimum acceptable accuracy is 80%. Require the Bonferroni-adjusted
+  // one-sided lower confidence bound itself to clear 80%, not merely the point estimate.
+  // This remains an exploratory candidate screen; it never certifies or authorizes trading.
+  const accuracyScreen = accuracy >= 0.8 && adjustedLower >= 0.8;
+  const positiveEvScreen = decisive >= minSample && accuracyScreen &&
+    roi > 0 && predictedEv > 0 && brierSkill > 0;
 
   return {
     records: rows.length, wins, losses, ties, decisive,
@@ -117,6 +123,8 @@ function summarize(rows, minSample, familySize = 1) {
     max_consecutive_losses: maxLosingStreak,
     mean_predicted_ev: predictedEv,
     min_sample: minSample,
+    minimum_accuracy_target: 0.8,
+    candidate_accuracy_screen: accuracyScreen,
     candidate_positive_ev_screen: positiveEvScreen
   };
 }
