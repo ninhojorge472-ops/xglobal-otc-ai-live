@@ -85,7 +85,10 @@ function validateSignals(rows) {
     ids.add(signal.event_id);
     if (!ALLOWED_ASSETS.has(signal.asset)) fail(`signals line ${line}: unauthorized asset`);
     if (!ALLOWED_TIMEFRAMES.has(signal.timeframe)) fail(`signals line ${line}: unsupported timeframe`);
-    if (typeof signal.preregistration_id !== "string" || !signal.preregistration_id.trim()) {\n      fail(`signals line ${line}: missing preregistration_id`);\n    }\n    if (signal.evaluation_partition !== "OOS" || signal.data_source !== "XGLOBAL_ONLY" ||
+    if (typeof signal.preregistration_id !== "string" || !signal.preregistration_id.trim()) {
+      fail(`signals line ${line}: missing preregistration_id`);
+    }
+    if (signal.evaluation_partition !== "OOS" || signal.data_source !== "XGLOBAL_ONLY" ||
         signal.synthetic !== false) {
       fail(`signals line ${line}: only preregistered real XGlobal OOS PAPER signals are accepted`);
     }
