@@ -2,6 +2,8 @@
 // Shared read-only XGlobal observation worker used by the 25-hour segmented soak.
 // Each invocation is bounded to one GitHub-hosted runner job.
 import dns from "node:dns/promises";
+import fs from "node:fs";
+import { createHash } from "node:crypto";
 
 const symbols = [
   "ADAUSDT.OTC", "BTCUSDT.OTC", "ETHUSDT.OTC", "SOLUSDT.OTC",
@@ -12,6 +14,12 @@ const durationMs = Number(process.env.SOAK_MINUTES) * 60_000;
 const segment = Number(process.env.SOAK_SEGMENT || 0);
 const deadline = Date.now() + durationMs;
 const wsUrl = "wss://symbol-ws.mybrokerdev.com/ws?slot=mybroker-8";
+const capturePath = "xglobal-capture-segment-" + segment + ".jsonl";
+const captureStream = fs.createWriteStream(capturePath, { flags: "w" });
+let capturedTicks = 0;
+let captureBackpressureEvents = 0;
+let captureError = null;
+captureStream.on("error", error => { captureError = error; });
 const records = await dns.lookup("symbol-ws.mybrokerdev.com", { all: true });
 if (!records.length) throw new Error("XGLOBAL_WSS_DNS_EMPTY");
 
@@ -53,7 +61,8 @@ function connect(state) {
     if (state.socket !== ws || state.stopped) return;
     state.lastMessageAt = Date.now();
     let message;
-    try { message = JSON.parse(String(event.data)); } catch { return; }
+    let rawPayload;
+    try { rawPayload = String(event.data); message = JSON.parse(rawPayload); } catch { return; }
 
     if (message?.event === "ping") {
       if (ws.readyState === WebSocket.OPEN) {
@@ -94,6 +103,21 @@ function connect(state) {
     }
     state.lastEventTime = timestamp;
     state.lastTickAt = now;
+    const payloadSha256 = createHash("sha256").update(rawPayload, "utf8").digest("hex");
+    const sourceEventId = createHash("sha256").update(state.symbol + "|" + timestamp + "|" + payloadSha256, "utf8").digest("hex");
+    const captureRow = {
+      source_event_id: sourceEventId,
+      asset: state.symbol,
+      observed_at_ms: timestamp,
+      received_at_ms: now,
+      price,
+      raw_payload: rawPayload,
+      payload_sha256: payloadSha256,
+      data_source: "XGLOBAL_ONLY",
+      synthetic: false
+    };
+    if (!captureStream.write(JSON.stringify(captureRow) + "\n")) captureBackpressureEvents += 1;
+    capturedTicks += 1;
     state.validTicks += 1;
   });
 
@@ -153,11 +177,21 @@ for (const state of states) {
   try { state.socket?.close(1000, "Read-only soak completed"); } catch {}
 }
 await new Promise(resolve => setTimeout(resolve, 1500));
+await new Promise((resolve, reject) => {
+  if (captureError) return reject(captureError);
+  captureStream.once("finish", resolve);
+  captureStream.once("error", reject);
+  captureStream.end();
+});
+if (captureError) throw captureError;
 
 const summary = {
   stage: "READ_ONLY_SOAK_FINAL",
   segment,
   duration_minutes: Number(process.env.SOAK_MINUTES),
+  capture_file: capturePath,
+  captured_ticks: capturedTicks,
+  capture_backpressure_events: captureBackpressureEvents,
   dns_addresses: records.map(x => x.address),
   governance: {
     paper_only: process.env.PAPER_ONLY,
