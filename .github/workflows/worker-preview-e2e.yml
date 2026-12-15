@@ -15,6 +15,7 @@ on:
 permissions:
   contents: read
   pull-requests: read
+  actions: read
 
 jobs:
   preview-e2e:
@@ -61,7 +62,83 @@ jobs:
           ]);
           const symbol = "BTCUSDT.OTC";
 
+          async function findLastGoodPreview() {
+            const headers = {
+              Authorization: `Bearer ${token}`,
+              Accept: "application/vnd.github+json"
+            };
+            const branch = process.env.GITHUB_HEAD_REF || "feat/live-otc-candlestick-chart";
+            const runsResponse = await fetch(
+              `https://api.github.com/repos/${repo}/actions/workflows/worker-preview-e2e.yml/runs?branch=${encodeURIComponent(branch)}&status=success&per_page=20`,
+              { headers }
+            );
+            if (!runsResponse.ok) return null;
+            const runs = (await runsResponse.json()).workflow_runs || [];
+            for (const run of runs) {
+              if (!run.head_sha || run.head_sha === headSha) continue;
+              const jobsResponse = await fetch(
+                `https://api.github.com/repos/${repo}/actions/runs/${run.id}/jobs?per_page=100`,
+                { headers }
+              );
+              if (!jobsResponse.ok) continue;
+              const jobs = (await jobsResponse.json()).jobs || [];
+              const job = jobs.find(item => item.name === "preview-e2e" && item.conclusion === "success");
+              if (!job) continue;
+              const logsResponse = await fetch(
+                `https://api.github.com/repos/${repo}/actions/jobs/${job.id}/logs`,
+                { headers }
+              );
+              if (!logsResponse.ok) continue;
+              const tempDir = fs.mkdtempSync("/tmp/titan-preview-logs-");
+              try {
+                const zipPath = `${tempDir}/job-logs.zip`;
+                fs.writeFileSync(zipPath, Buffer.from(await logsResponse.arrayBuffer()));
+                const logs = execFileSync("unzip", ["-p", zipPath], {
+                  encoding: "utf8", maxBuffer: 32 * 1024 * 1024
+                });
+                let preview = null;
+                let metadata = null;
+                for (const line of logs.split(/\r?\n/)) {
+                  if (!line.includes('"stage":"PREVIEW_DISCOVERED"') &&
+                      !line.includes('"stage":"CLOUDFLARE_PREVIEW"')) continue;
+                  const start = line.indexOf("{");
+                  if (start < 0) continue;
+                  try {
+                    const item = JSON.parse(line.slice(start));
+                    if (item.stage === "PREVIEW_DISCOVERED") preview = item;
+                    if (item.stage === "CLOUDFLARE_PREVIEW") metadata = item;
+                  } catch {}
+                }
+                const workerCommit = metadata?.worker_commit;
+                if (!preview?.worker || preview.headSha !== run.head_sha ||
+                    !workerCommit || !/^[0-9a-f]{40}$/i.test(workerCommit)) continue;
+                const previewUrl = new URL(preview.worker);
+                if (previewUrl.protocol !== "https:" || !previewUrl.hostname.endsWith(".workers.dev")) continue;
+                try {
+                  execFileSync("git", ["fetch", "--no-tags", "origin", workerCommit], { stdio: "ignore" });
+                  execFileSync("git", ["merge-base", "--is-ancestor", workerCommit, headSha], { stdio: "ignore" });
+                  execFileSync("git", ["diff", "--quiet", workerCommit, headSha, "--",
+                    "backend/cloudflare/src", "backend/cloudflare/wrangler.toml"], { stdio: "ignore" });
+                } catch {
+                  continue;
+                }
+                console.log(JSON.stringify({
+                  stage: "REUSED_LAST_GOOD_PREVIEW",
+                  previous_successful_run: run.id,
+                  previous_preview_commit: workerCommit,
+                  expected_pr_commit: headSha,
+                  worker_source_unchanged_since_preview: true
+                }));
+                return previewUrl.origin;
+              } finally {
+                fs.rmSync(tempDir, { recursive: true, force: true });
+              }
+            }
+            return null;
+          }
+
           async function getPreview() {
+            let lastGoodPreviewChecked = false;
             for (let attempt = 0; attempt < 18; attempt++) {
               const response = await fetch(
                 `https://api.github.com/repos/${repo}/issues/${process.env.PR_NUMBER}/comments?per_page=100`,
@@ -99,6 +176,11 @@ jobs:
                   if (workerSourceMatches && row?.status === "Deployed" && row.deployment_urls?.[0]) {
                     console.log(JSON.stringify({ stage: "CLOUDFLARE_PREVIEW", worker_commit: workerCommit, expected_pr_commit: headSha, worker_source_unchanged_since_preview: true }));
                     return row.deployment_urls[0].replace(/\/$/, "");
+                  }
+                  if (workerSourceMatches && row?.status === "Building" && !lastGoodPreviewChecked) {
+                    lastGoodPreviewChecked = true;
+                    const previous = await findLastGoodPreview();
+                    if (previous) return previous;
                   }
                   if (workerSourceMatches && row?.status === "Failed") {
                     throw new Error(`Latest Cloudflare Preview build failed for Worker source in PR commit ${headSha}.`);
