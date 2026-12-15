@@ -247,6 +247,7 @@ function connectPassiveStream(asset) {
   let acknowledgedAt = 0;
   let noTickWarningShown = false;
   let watchdogTimer = null;
+  let connectionOpenedAt = 0;
 
   const clearSocketTimers = () => {
     if (watchdogTimer) clearInterval(watchdogTimer);
@@ -255,6 +256,7 @@ function connectPassiveStream(asset) {
   socket.addEventListener("open", () => {
     if (activeStream !== socket) return;
     lastMessageAt = Date.now();
+    connectionOpenedAt = lastMessageAt;
     setConnection("WebSocket conectado", `Handshake aberto para ${asset}; aguardando ACK de assinatura.`, "WS ABERTO", false);
     watchdogTimer = setInterval(() => {
       if (activeStream !== socket) return;
@@ -289,7 +291,6 @@ function connectPassiveStream(asset) {
       acknowledged = true;
       acknowledgedAt = Date.now();
       noTickWarningShown = false;
-      reconnectAttempt = 0;
       updateFeedStatus(asset, "Assinatura confirmada");
       setConnection("Assinatura XGlobal confirmada", `${asset} · ACK recebido; aguardando primeiro tick válido.`, "ACK CONFIRMADO", false);
       return;
@@ -299,7 +300,11 @@ function connectPassiveStream(asset) {
       if (String(message.payload.pair || "").trim().toUpperCase() !== asset) return;
       const before = tickCount;
       showLiveTick(asset, message.payload);
-      if (tickCount > before) return;
+      if (tickCount > before) {
+        // Reset backoff only after a sustained healthy connection, not on ACK alone.
+        if (connectionOpenedAt && Date.now() - connectionOpenedAt >= 60_000) reconnectAttempt = 0;
+        return;
+      }
       setConnection("Atualização descartada", "Tick inválido, antigo ou com timestamp fora do limite; não foi exibido.", "DADO REJEITADO", false);
       return;
     }
@@ -325,7 +330,8 @@ function connectPassiveStream(asset) {
     setConnection("Canal encerrado", `WebSocket fechado (${event.code}). Reconexão automática programada.`, "OFFLINE", false);
     if (assetSelect.value !== asset) return;
     reconnectAttempt += 1;
-    const delay = Math.min(30_000, 1500 * (2 ** Math.min(4, reconnectAttempt - 1)));
+    const baseDelay = Math.min(30_000, 1500 * (2 ** Math.min(8, reconnectAttempt - 1)));
+    const delay = baseDelay + Math.floor(Math.random() * 500);
     reconnectTimer = setTimeout(() => {
       if (assetSelect.value === asset) connectPassiveStream(asset);
     }, delay);
@@ -350,6 +356,7 @@ function updateClock() {
 document.querySelectorAll("[data-timeframe]").forEach(b => b.addEventListener("click", () => setTimeframe(Number(b.dataset.timeframe))));
 
 assetSelect.addEventListener("change", () => {
+  reconnectAttempt = 0;
   updateSelectedAsset();
   loadSignal(assetSelect.value).catch((error) => {
     document.querySelector("#signal-reason").textContent = error.message;
