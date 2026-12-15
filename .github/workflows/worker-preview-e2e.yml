@@ -110,6 +110,11 @@ jobs:
 
           const health = await request("/health", false);
           if (!health.response.ok) throw new Error("/health failed");
+          if (health.body?.upstream !== "XGLOBAL_ONLY" || health.body?.paper_only !== true ||
+              health.body?.shadow_only !== true || health.body?.real_orders !== 0 ||
+              health.body?.live_execution !== "DISABLED") {
+            throw new Error("Worker health response violated the paper-only XGlobal governance invariants.");
+          }
           for (const path of ["/api/assets", "/api/status", `/api/signal?asset=${encodeURIComponent(symbol)}`]) {
             const result = await request(path);
             if (!result.response.ok) throw new Error(`${path} returned HTTP ${result.response.status}`);
@@ -117,6 +122,24 @@ jobs:
               throw new Error(`${path} did not return the configured GitHub Pages CORS origin`);
             }
           }
+
+          const governanceStatus = await request("/api/status");
+          if (governanceStatus.body?.models?.state !== "NOT_CERTIFIED" ||
+              governanceStatus.body?.paper_only !== true ||
+              governanceStatus.body?.shadow_only !== true ||
+              governanceStatus.body?.real_orders !== 0 ||
+              governanceStatus.body?.live_execution !== "DISABLED" ||
+              governanceStatus.body?.external_fallbacks !== "DISABLED") {
+            throw new Error("Worker status response violated the non-certified / shadow-only governance invariants.");
+          }
+          const governanceSignal = await request(`/api/signal?asset=${encodeURIComponent(symbol)}`);
+          if (governanceSignal.body?.signal !== "AGUARDAR" ||
+              governanceSignal.body?.certified !== false ||
+              governanceSignal.body?.real_orders !== 0 ||
+              governanceSignal.body?.live_execution !== undefined) {
+            throw new Error("Signal endpoint emitted a non-HOLD or certified signal, or exposed an unexpected execution state.");
+          }
+          console.log(JSON.stringify({ stage: "GOVERNANCE_ASSERTIONS", paper_only: health.body.paper_only, shadow_only: health.body.shadow_only, real_orders: health.body.real_orders, live_execution: health.body.live_execution, model_state: governanceStatus.body.models.state, signal: governanceSignal.body.signal, certified: governanceSignal.body.certified }));
 
           // Negative security checks: wrong origins, unsupported methods and
           // symbols outside the allowlist must fail closed.
