@@ -5,7 +5,7 @@
  */
 import fs from "node:fs";
 import { createHash } from "node:crypto";
-import { assertSequentialSettlements, brierScore, brierSkillScore, inverseNormalCdf, passesMinimumAccuracy, wilsonLowerBound } from "./statistics.mjs";
+import { assertSequentialSettlements, brierScore, brierSkillScore, inverseNormalCdf, wilsonLowerBound } from "./statistics.mjs";
 
 const ALLOWED_ASSETS = new Set([
   "ADAUSDT.OTC", "BTCUSDT.OTC", "ETHUSDT.OTC", "SOLUSDT.OTC",
@@ -31,7 +31,7 @@ function expectedOutcome(signal, entryPrice, exitPrice) {
   return exitPrice < entryPrice ? "WIN" : "LOSS";
 }
 
-function summarize(rows, minSample, familySize = 1) {
+function summarize(rows, minSample, familySize = 1, maxEce = null) {
   const wins = rows.filter(row => row.outcome === "WIN").length;
   const losses = rows.filter(row => row.outcome === "LOSS").length;
   const ties = rows.filter(row => row.outcome === "TIE").length;
@@ -42,9 +42,9 @@ function summarize(rows, minSample, familySize = 1) {
       accuracy: null, wilson_95_lower: null, bonferroni_wilson_lower: null,
       brier: null, baseline_brier: null, brier_skill_score: null,
       ece_10_bins: null, realized_roi_per_decisive_trade: null,
-      mean_predicted_ev: null, min_sample: minSample, minimum_accuracy_target: 0.8,
+      mean_predicted_ev: null, min_sample: minSample, max_ece_preregistered: maxEce,
       multiple_testing_family_size: familySize,
-      candidate_accuracy_screen: false,
+      confidence_bounds_reported: false,
       candidate_positive_ev_screen: false
     };
   }
@@ -100,12 +100,11 @@ function summarize(rows, minSample, familySize = 1) {
   const adjustedAlpha = ALPHA_FAMILY / familySize;
   const adjustedZ = inverseNormalCdf(1 - adjustedAlpha);
   const adjustedLower = wilsonLowerBound(wins, decisive, adjustedZ);
-  // The user's minimum acceptable accuracy is 80%. Require the Bonferroni-adjusted
-  // one-sided lower confidence bound itself to clear 80%, not merely the point estimate.
-  // This remains an exploratory candidate screen; it never certifies or authorizes trading.
-  const accuracyScreen = passesMinimumAccuracy(accuracy, adjustedLower, 0.8);
-  const positiveEvScreen = decisive >= minSample && accuracyScreen &&
-    roi > 0 && predictedEv > 0 && brierSkill > 0;
+  // Accuracy and confidence bounds are reported, never forced through a universal
+  // percentage floor. Candidate screening uses only criteria fixed in the preregistration.
+  const calibrationScreen = Number.isFinite(maxEce) && ece <= maxEce;
+  const positiveEvScreen = decisive >= minSample &&
+    roi > 0 && predictedEv > 0 && brierSkill > 0 && calibrationScreen;
 
   return {
     records: rows.length, wins, losses, ties, decisive,
@@ -123,8 +122,9 @@ function summarize(rows, minSample, familySize = 1) {
     max_consecutive_losses: maxLosingStreak,
     mean_predicted_ev: predictedEv,
     min_sample: minSample,
-    minimum_accuracy_target: 0.8,
-    candidate_accuracy_screen: accuracyScreen,
+    max_ece_preregistered: maxEce,
+    calibration_screen: calibrationScreen,
+    confidence_bounds_reported: true,
     candidate_positive_ev_screen: positiveEvScreen
   };
 }
@@ -156,17 +156,20 @@ function loadPreregistration(path) {
   }
   const family = new Set();
   const baselineByHypothesis = new Map();
+  const maxEceByHypothesis = new Map();
   for (const [index, item] of manifest.hypotheses.entries()) {
     if (!ALLOWED_ASSETS.has(item.asset) || !ALLOWED_TIMEFRAMES.has(item.timeframe) ||
         typeof item.model_version !== "string" || !item.model_version.trim() ||
         typeof item.model_hash !== "string" || !/^[a-f0-9]{64}$/i.test(item.model_hash) ||
-        !Number.isFinite(item.baseline_probability) || item.baseline_probability <= 0 || item.baseline_probability >= 1) {
+        !Number.isFinite(item.baseline_probability) || item.baseline_probability <= 0 || item.baseline_probability >= 1 ||
+        !Number.isFinite(item.max_ece) || item.max_ece < 0 || item.max_ece > 1) {
       fail(`Preregistration hypothesis ${index + 1} has invalid asset/timeframe/model identity`);
     }
     const key = hypothesisKey(item);
     if (family.has(key)) fail(`Preregistration manifest contains duplicate hypothesis ${key}`);
     family.add(key);
     baselineByHypothesis.set(key, item.baseline_probability);
+    maxEceByHypothesis.set(key, item.max_ece);
   }
   const raw = fs.readFileSync(path);
   return {
@@ -262,7 +265,7 @@ if (!fs.existsSync(manifestPath)) fail(`Preregistration manifest not found: ${ma
 const minSample = process.argv[4] === undefined ? DEFAULT_MIN_SAMPLE : Number(process.argv[4]);
 if (!Number.isSafeInteger(minSample) || minSample < 1) fail("minimum-decisive-sample must be a positive integer");
 
-const { manifest, family, baselineByHypothesis, sha256: manifestSha256 } = loadPreregistration(manifestPath);
+const { manifest, family, baselineByHypothesis, maxEceByHypothesis, sha256: manifestSha256 } = loadPreregistration(manifestPath);
 const rows = loadLedger(input);
 if (!rows.length) fail("Ledger contains no settled OOS rows");
 for (const [index, row] of rows.entries()) {
@@ -278,6 +281,7 @@ for (const [index, row] of rows.entries()) {
     fail(`Line ${index + 1}: row hypothesis is not in the preregistered family`);
   }
   row.baseline_probability = baselineByHypothesis.get(key);
+  row.max_ece = maxEceByHypothesis.get(key);
 }
 
 try {
@@ -295,9 +299,9 @@ for (const row of rows) {
 const familySize = family.size;
 const grouped = Array.from(groups.entries()).map(([key, groupRows]) => ({
   key,
-  ...summarize(groupRows, minSample, familySize)
+  ...summarize(groupRows, minSample, familySize, groupRows[0]?.max_ece ?? null)
 }));
-const overall = summarize(rows, minSample, familySize);
+const overall = summarize(rows, minSample, familySize, null);
 const exploratoryGroupsPassing = grouped.filter(group => group.candidate_positive_ev_screen).length;
 
 console.log(JSON.stringify({
@@ -311,7 +315,7 @@ console.log(JSON.stringify({
   preregistration_id: manifest.preregistration_id,
   preregistration_manifest_sha256: manifestSha256,
   unobserved_preregistered_hypotheses: familySize - groups.size,
-  note: "Minimum acceptable accuracy is 80%: candidate screening requires observed decisive accuracy >= 0.80 and a Bonferroni-adjusted one-sided Wilson lower bound >= 0.80, as well as positive payout-adjusted EV and Brier skill. This is exploratory screening, not certification. Baseline probabilities are locked per hypothesis before OOS; temporal dependence still requires block/regime analysis and independent review. This evaluator cannot authorize live execution or turn missing data into a signal.",
+  note: "No fixed 80% hit-rate threshold is imposed. Accuracy and Wilson confidence bounds are reported; exploratory candidate screening requires the preregistered calibration ceiling (max_ece), positive payout-adjusted realized and predicted EV, positive Brier skill versus a baseline probability locked before OOS, and the minimum decisive sample. This is not certification. Temporal dependence still requires block/regime analysis and independent review. This evaluator cannot authorize live execution or turn missing data into a signal.",
   input_file: input,
   preregistration_manifest_file: manifestPath,
   total_records: rows.length,
