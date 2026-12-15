@@ -37,5 +37,9 @@ jobs:
         run: node --check web/candle-time.js
       - name: Test candle clock boundaries for all supported timeframes
         run: node --test tests/candle-time.test.cjs
-      - name: Check offline PAPER evaluator syntax
-        run: node --check scripts/evaluate-paper-ledger.mjs
+      - name: Check offline PAPER evaluator and statistics syntax
+        run: |
+          node --check scripts/evaluate-paper-ledger.mjs
+          node --check scripts/statistics.mjs
+      - name: Test statistical confidence and multiple-testing primitives
+        run: node --test tests/statistics.test.mjs
