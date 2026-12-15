@@ -17,7 +17,7 @@ CREATE TABLE IF NOT EXISTS paper_source_ticks (
   payload_sha256 TEXT NOT NULL CHECK (
     length(payload_sha256) = 64 AND payload_sha256 NOT GLOB '*[^a-fA-F0-9]*'
   ),
-  UNIQUE (source_event_id, asset, observed_at_ms, price)
+  UNIQUE (source_event_id, asset, observed_at_ms, price, payload_sha256)
 );
 
 CREATE INDEX IF NOT EXISTS idx_paper_ticks_asset_time
@@ -58,17 +58,19 @@ CREATE TABLE IF NOT EXISTS paper_signals (
   settled_time_ms INTEGER NOT NULL CHECK (settled_time_ms >= expiry_time_ms),
   entry_source_event_id TEXT NOT NULL,
   entry_tick_time_ms INTEGER NOT NULL,
+  entry_payload_sha256 TEXT NOT NULL CHECK (length(entry_payload_sha256) = 64 AND entry_payload_sha256 NOT GLOB '*[^a-fA-F0-9]*'),
   entry_price REAL NOT NULL CHECK (entry_price > 0),
   exit_source_event_id TEXT NOT NULL,
   exit_tick_time_ms INTEGER NOT NULL,
+  exit_payload_sha256 TEXT NOT NULL CHECK (length(exit_payload_sha256) = 64 AND exit_payload_sha256 NOT GLOB '*[^a-fA-F0-9]*'),
   exit_price REAL NOT NULL CHECK (exit_price > 0),
   payout REAL NOT NULL CHECK (payout > 0 AND payout <= 1),
   outcome TEXT NOT NULL CHECK (outcome IN ('WIN','LOSS','TIE')),
   created_at_ms INTEGER NOT NULL CHECK (created_at_ms > 0),
-  FOREIGN KEY (entry_source_event_id, asset, entry_tick_time_ms, entry_price)
-    REFERENCES paper_source_ticks(source_event_id, asset, observed_at_ms, price),
-  FOREIGN KEY (exit_source_event_id, asset, exit_tick_time_ms, exit_price)
-    REFERENCES paper_source_ticks(source_event_id, asset, observed_at_ms, price),
+  FOREIGN KEY (entry_source_event_id, asset, entry_tick_time_ms, entry_price, entry_payload_sha256)
+    REFERENCES paper_source_ticks(source_event_id, asset, observed_at_ms, price, payload_sha256),
+  FOREIGN KEY (exit_source_event_id, asset, exit_tick_time_ms, exit_price, exit_payload_sha256)
+    REFERENCES paper_source_ticks(source_event_id, asset, observed_at_ms, price, payload_sha256),
   CHECK (entry_source_event_id <> exit_source_event_id),
   CHECK (abs(entry_tick_time_ms - entry_time_ms) <= 120000),
   CHECK (abs(exit_tick_time_ms - expiry_time_ms) <= 120000),
