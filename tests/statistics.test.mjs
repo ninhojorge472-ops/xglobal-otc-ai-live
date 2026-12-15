@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { inverseNormalCdf, wilsonLowerBound } from "../scripts/statistics.mjs";
+import { assertSequentialSettlements, inverseNormalCdf, wilsonLowerBound } from "../scripts/statistics.mjs";
 
 test("inverse normal quantiles match standard reference points", () => {
   assert.ok(Math.abs(inverseNormalCdf(0.5)) < 1e-12);
@@ -35,4 +35,24 @@ test("Wilson rejects invalid counts and quantiles", () => {
   assert.throws(() => wilsonLowerBound(5, 4, 1.96), RangeError);
   assert.throws(() => wilsonLowerBound(-1, 4, 1.96), RangeError);
   assert.throws(() => wilsonLowerBound(1, 4, 0), RangeError);
+});
+
+test("sequential OOS observations are accepted only after prior settlement", () => {
+  const rows = [
+    { prediction_time_ms: 100, settled_time_ms: 200, group: "A" },
+    { prediction_time_ms: 201, settled_time_ms: 300, group: "A" },
+    { prediction_time_ms: 150, settled_time_ms: 250, group: "B" },
+  ];
+  assert.equal(assertSequentialSettlements(rows, row => row.group), true);
+});
+
+test("overlapping or unresolved OOS observations in one hypothesis are rejected", () => {
+  const rows = [
+    { prediction_time_ms: 100, settled_time_ms: 250, group: "A" },
+    { prediction_time_ms: 200, settled_time_ms: 300, group: "A" },
+  ];
+  assert.throws(
+    () => assertSequentialSettlements(rows, row => row.group),
+    /Overlapping or unresolved observations/
+  );
 });
