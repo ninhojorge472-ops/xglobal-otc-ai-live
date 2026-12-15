@@ -136,6 +136,7 @@ function settle(signal, ticks) {
 
   return {
     event_id: signal.event_id,
+    preregistration_id: signal.preregistration_id,
     asset: signal.asset,
     timeframe: signal.timeframe,
     model_version: signal.model_version,
