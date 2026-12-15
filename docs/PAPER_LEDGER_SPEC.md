@@ -14,7 +14,7 @@ A standalone SQLite/D1-compatible schema draft is in `backend/cloudflare/migrati
 
 ## Required JSONL record
 
-One line represents one actually issued directional PAPER signal after it has settled. The evaluator rejects records that are not explicitly out-of-sample.
+One line represents one actually issued directional PAPER signal after it has settled. The evaluator rejects records that are not explicitly out-of-sample. It also requires the locked preregistration manifest and verifies every row's preregistration ID, prediction/settlement window, and membership in the complete declared hypothesis family. The Bonferroni family size is taken from that manifest, including hypotheses with no observed records; it is not inferred only from groups that happened to produce trades.
 
 Required fields:
 
@@ -43,10 +43,12 @@ node scripts/replay-paper-ledger.mjs /path/to/observed-xglobal-ticks.jsonl /path
 
 The replay output can then be evaluated with the evaluator below. The input files must be real and independently retained; test fixtures or fabricated prices are not valid evidence.
 
-Example evaluator command (requires a real, independently collected ledger file):
+The preregistration JSON must include `preregistration_id`, `registered_at_ms`, `oos_start_ms`, `oos_end_ms`, and the complete `hypotheses` array. Each hypothesis contains `asset`, `timeframe`, `model_version`, and full SHA-256 `model_hash`. Registration time must precede the OOS window. The manifest is SHA-256 hashed and its digest is included in the report.
+
+Example evaluator command (requires a real, independently collected ledger file and its locked preregistration manifest):
 
 ```sh
-node scripts/evaluate-paper-ledger.mjs /path/to/actual-oos-ledger.jsonl 100
+node scripts/evaluate-paper-ledger.mjs /path/to/actual-oos-ledger.jsonl /path/to/locked-preregistration.json 100
 ```
 
 ## Metrics
