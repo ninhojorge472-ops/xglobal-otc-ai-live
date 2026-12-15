@@ -6,6 +6,8 @@ This is a data contract and offline evaluator only. No database is created, no m
 
 The offline evaluator is in `scripts/evaluate-paper-ledger.mjs`, with statistical primitives in `scripts/statistics.mjs`. It reads an existing JSONL file supplied by an operator.
 
+A deterministic replay utility is in `scripts/replay-paper-ledger.mjs`. It consumes two operator-supplied JSONL files: captured, timestamped XGlobal ticks and actually issued, preregistered OOS PAPER signals. It rejects synthetic/non-XGlobal rows, duplicate IDs or asset/timestamp observations, out-of-order ticks, stale data, unauthorized symbols/timeframes, missing model hashes, missing preregistration IDs, and missing entry/expiry ticks. It selects the first fresh tick at or after entry and expiry (maximum 120-second alignment) and writes settled JSONL rows to stdout only. It does not generate signals or market data, persist results, or place orders. It is syntax-checked in CI; no actual replay can be run until real capture and issued OOS signal files exist.
+
 A standalone SQLite/D1-compatible schema draft is in `backend/cloudflare/migrations/paper-ledger-schema.sql`. It defines separate source-tick, preregistration, signal, and audit tables; foreign-key links to observed entry/exit ticks; immutable append-only triggers; and outcome/provenance constraints. A syntax-only validator runs against an in-memory empty SQLite database and inserts no market data.
 
 **Important:** this schema is not bound to the Worker, no D1 database has been provisioned, and no durable ledger is connected. It must be reviewed and applied only to a separately provisioned, access-controlled PAPER database. It must never be pointed at the protected operational or historical databases.
@@ -32,7 +34,15 @@ Required fields:
 - `outcome`: `WIN`, `LOSS`, or `TIE`, checked against signal direction and entry/exit prices.
 - `payout`: decimal net payout ratio in (0, 1], for example 0.85.
 
-Example command (requires a real, independently collected ledger file):
+Replay command (requires actual, independently captured XGlobal tick data and actually issued, preregistered OOS PAPER signals):
+
+```sh
+node scripts/replay-paper-ledger.mjs /path/to/observed-xglobal-ticks.jsonl /path/to/issued-oos-paper-signals.jsonl > /path/to/settled-oos-ledger.jsonl
+```
+
+The replay output can then be evaluated with the evaluator below. The input files must be real and independently retained; test fixtures or fabricated prices are not valid evidence.
+
+Example evaluator command (requires a real, independently collected ledger file):
 
 ```sh
 node scripts/evaluate-paper-ledger.mjs /path/to/actual-oos-ledger.jsonl 100
