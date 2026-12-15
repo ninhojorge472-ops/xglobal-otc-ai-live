@@ -117,10 +117,24 @@ jobs:
               throw new Error(`${path} did not return the configured GitHub Pages CORS origin`);
             }
           }
-          const probe = await request(`/probe?symbol=${encodeURIComponent(symbol)}`);
-          if (!probe.response.ok || probe.body?.probe !== "LIVE_TICKS_CONFIRMED") {
-            throw new Error("Worker /probe did not confirm matching ACK and a fresh valid tick.");
+          // Probe every allowlisted asset through the deployed Preview Worker.
+          // Keep requests sequential to avoid creating an artificial burst of upstream
+          // subscriptions against the broker's public WebSocket service.
+          const workerProbeResults = [];
+          for (const asset of symbols) {
+            const probe = await request(`/probe?symbol=${encodeURIComponent(asset)}`);
+            const passed = probe.response.ok && probe.body?.probe === "LIVE_TICKS_CONFIRMED" &&
+              probe.body?.subscription_acknowledged === true &&
+              Number(probe.body?.ticks_received) > 0 &&
+              probe.body?.real_orders === 0 &&
+              probe.body?.live_execution === "DISABLED";
+            workerProbeResults.push({ asset, passed, probe: probe.body?.probe || "NO_RESULT" });
+            console.log(JSON.stringify({ stage: "WORKER_ASSET_PROBE", asset, passed, result: probe.body }));
+            if (!passed) {
+              throw new Error(`Worker /probe failed for ${asset}: ${probe.body?.probe || probe.response.status}`);
+            }
           }
+          console.log(JSON.stringify({ stage: "WORKER_ASSET_PROBE_SUMMARY", passed: workerProbeResults.filter(x => x.passed).length, total: workerProbeResults.length }));
 
           const branchHtml = fs.readFileSync("web/index.html", "utf8");
           const appJs = fs.readFileSync("web/app.js", "utf8");
