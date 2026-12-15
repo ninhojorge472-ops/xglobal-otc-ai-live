@@ -117,8 +117,11 @@ function renderCandles() {
   }
   const candles = [...grouped.values()].slice(-70);
   if (!candles.length) { empty.hidden = false; return; }
-  const newestBucket = candles[candles.length - 1].time;
-  const closedCount = candles.filter(c => c.time < newestBucket).length;
+  const now = Date.now();
+  // A candle is closed only after its full wall-clock interval has elapsed.
+  // The arrival of a later bucket alone is not the closure criterion.
+  const isCandleClosed = candleTime => candleTime + interval <= now;
+  const closedCount = candles.filter(c => isCandleClosed(c.time)).length;
   empty.hidden = true;
   const width = Math.max(220, area.clientWidth - 42);
   const height = Math.max(150, area.clientHeight - 22);
@@ -144,9 +147,9 @@ function renderCandles() {
   };
   candles.forEach((c,i) => {
     const x = slot*i+slot/2, up = c.close >= c.open, color = up ? "#00FF7F" : "#fb7377";
-    const state = c.time < newestBucket ? "CLOSED" : "FORMING";
-    add("line",{x1:x,x2:x,y1:y(c.high),y2:y(c.low),stroke:color,"stroke-width":1,"data-candle-state":state});
-    add("rect",{x:x-body/2,y:Math.min(y(c.open),y(c.close)),width:body,height:Math.max(1.5,Math.abs(y(c.open)-y(c.close))),rx:0.5,fill:color,"data-candle-state":state});
+    const state = isCandleClosed(c.time) ? "CLOSED" : "FORMING";
+    add("line",{x1:x,x2:x,y1:y(c.high),y2:y(c.low),stroke:color,"stroke-width":1,"data-candle-state":state,"data-candle-time":c.time});
+    add("rect",{x:x-body/2,y:Math.min(y(c.open),y(c.close)),width:body,height:Math.max(1.5,Math.abs(y(c.open)-y(c.close))),rx:0.5,fill:color,"data-candle-state":state,"data-candle-time":c.time});
   });
   area.prepend(svg);
   const ya = area.querySelector(".chart-y-axis");
@@ -156,7 +159,7 @@ function renderCandles() {
   xa.replaceChildren(...labels.map(c => { const s=document.createElement("span"); s.textContent=new Intl.DateTimeFormat("pt-BR",{hour:"2-digit",minute:"2-digit"}).format(new Date(c.time)); return s; }));
   document.querySelector(".data-integrity").innerHTML =
     '<span class="tiny-green-dot"></span> Ticks reais · ' + closedCount +
-    ' fechados · ' + (candles.length - closedCount) + ' em formação · sem histórico REST';
+    ' intervalos concluídos · ' + (candles.length - closedCount) + ' em formação · sem histórico REST';
 }
 function setTimeframe(minutes) {
   selectedTimeframeMinutes = minutes;
