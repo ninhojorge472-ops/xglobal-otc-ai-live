@@ -180,6 +180,9 @@ console.log(JSON.stringify(summary, null, 2));
 if (states.some(s => s.acknowledgements === 0 || s.validTicks === 0)) {
   throw new Error("SOAK_INCOMPLETE: at least one authorized symbol had no matching ACK or fresh tick during the observation.");
 }
+if (states.some(s => s.reconnects > 0 || s.stalePeriods > 0 || s.marketGaps > 0)) {
+  throw new Error("SOAK_STABILITY_FAILED: reconnects, stale periods, or market gaps were observed; see per-asset final summary.");
+}
 if (summary.governance.real_orders !== 0 ||
     summary.governance.live_execution !== "DISABLED" ||
     summary.governance.synthetic_data !== "PROHIBITED") {
