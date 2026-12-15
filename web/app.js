@@ -247,10 +247,12 @@ function connectPassiveStream(asset) {
   let acknowledgedAt = 0;
   let noTickWarningShown = false;
   let watchdogTimer = null;
+  let acknowledgementTimer = null;
   let connectionOpenedAt = 0;
 
   const clearSocketTimers = () => {
     if (watchdogTimer) clearInterval(watchdogTimer);
+    if (acknowledgementTimer) clearTimeout(acknowledgementTimer);
   };
 
   socket.addEventListener("open", () => {
@@ -258,6 +260,14 @@ function connectPassiveStream(asset) {
     lastMessageAt = Date.now();
     connectionOpenedAt = lastMessageAt;
     setConnection("WebSocket conectado", `Handshake aberto para ${asset}; aguardando ACK de assinatura.`, "WS ABERTO", false);
+    // A live connection is not healthy until XGlobal confirms this exact symbol.
+    // Application pings must not keep an unacknowledged subscription alive forever.
+    acknowledgementTimer = setTimeout(() => {
+      if (activeStream !== socket || acknowledged) return;
+      updateFeedStatus(asset, "ACK não recebido");
+      setConnection("Assinatura não confirmada", `${asset} · nenhum ACK correspondente recebido em 15 s; conexão encerrada com segurança.`, "ACK AUSENTE", false);
+      socket.close(4002, "XGlobal subscription ACK timeout");
+    }, 15_000);
     watchdogTimer = setInterval(() => {
       if (activeStream !== socket) return;
       const age = Date.now() - lastMessageAt;
@@ -289,6 +299,10 @@ function connectPassiveStream(asset) {
     }
     if (message?.type === "subscribed" && String(message.ticker || "").trim().toUpperCase() === asset) {
       acknowledged = true;
+      if (acknowledgementTimer) {
+        clearTimeout(acknowledgementTimer);
+        acknowledgementTimer = null;
+      }
       acknowledgedAt = Date.now();
       noTickWarningShown = false;
       updateFeedStatus(asset, "Assinatura confirmada");
@@ -312,6 +326,7 @@ function connectPassiveStream(asset) {
       const reason = String(message.error || message.message || "Assinatura rejeitada");
       updateFeedStatus(asset, "Assinatura falhou");
       setConnection("XGlobal rejeitou a inscrição", reason, "ERRO DE ASSINATURA", false);
+      socket.close(4003, "XGlobal subscription rejected");
     }
   });
 
