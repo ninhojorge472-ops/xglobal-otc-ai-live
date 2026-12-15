@@ -105,22 +105,20 @@ function renderCandles() {
   const grouped = new Map();
   for (const tick of tickHistory) {
     const key = Math.floor(tick.time / interval) * interval;
-    const p = tick.payload || {};
-    const open = Number(p.openPrice), high = Number(p.highPrice), low = Number(p.lowPrice);
-    const validOHLC = [open,high,low].every(Number.isFinite) && open > 0 && high > 0 && low > 0 && high >= Math.max(open,tick.price) && low <= Math.min(open,tick.price);
-    const tickOpen = validOHLC ? open : tick.price;
-    const tickHigh = validOHLC ? high : tick.price;
-    const tickLow = validOHLC ? low : tick.price;
-    let c = grouped.get(key);
-    if (!c) grouped.set(key, {time:key, open:tickOpen, high:tickHigh, low:tickLow, close:tick.price});
-    else {
-      c.high = Math.max(c.high,tickHigh);
-      c.low = Math.min(c.low,tickLow);
-      c.close = tick.price;
+    let candle = grouped.get(key);
+    if (!candle) {
+      // OHLC is derived only from observed, validated closePrice ticks.
+      grouped.set(key, { time: key, open: tick.price, high: tick.price, low: tick.price, close: tick.price });
+    } else {
+      candle.high = Math.max(candle.high, tick.price);
+      candle.low = Math.min(candle.low, tick.price);
+      candle.close = tick.price;
     }
   }
   const candles = [...grouped.values()].slice(-70);
   if (!candles.length) { empty.hidden = false; return; }
+  const newestBucket = candles[candles.length - 1].time;
+  const closedCount = candles.filter(c => c.time < newestBucket).length;
   empty.hidden = true;
   const width = Math.max(220, area.clientWidth - 42);
   const height = Math.max(150, area.clientHeight - 22);
@@ -146,8 +144,9 @@ function renderCandles() {
   };
   candles.forEach((c,i) => {
     const x = slot*i+slot/2, up = c.close >= c.open, color = up ? "#00FF7F" : "#fb7377";
-    add("line",{x1:x,x2:x,y1:y(c.high),y2:y(c.low),stroke:color,"stroke-width":1});
-    add("rect",{x:x-body/2,y:Math.min(y(c.open),y(c.close)),width:body,height:Math.max(1.5,Math.abs(y(c.open)-y(c.close))),rx:0.5,fill:color});
+    const state = c.time < newestBucket ? "CLOSED" : "FORMING";
+    add("line",{x1:x,x2:x,y1:y(c.high),y2:y(c.low),stroke:color,"stroke-width":1,"data-candle-state":state});
+    add("rect",{x:x-body/2,y:Math.min(y(c.open),y(c.close)),width:body,height:Math.max(1.5,Math.abs(y(c.open)-y(c.close))),rx:0.5,fill:color,"data-candle-state":state});
   });
   area.prepend(svg);
   const ya = area.querySelector(".chart-y-axis");
@@ -155,7 +154,9 @@ function renderCandles() {
   const xa = area.querySelector(".chart-x-axis");
   const labels = [candles[0],candles[Math.floor((candles.length-1)/2)],candles[candles.length-1]];
   xa.replaceChildren(...labels.map(c => { const s=document.createElement("span"); s.textContent=new Intl.DateTimeFormat("pt-BR",{hour:"2-digit",minute:"2-digit"}).format(new Date(c.time)); return s; }));
-  document.querySelector(".data-integrity").innerHTML = '<span class="tiny-green-dot"></span> Candles locais · ticks reais · sem histórico REST';
+  document.querySelector(".data-integrity").innerHTML =
+    '<span class="tiny-green-dot"></span> Ticks reais · ' + closedCount +
+    ' fechados · ' + (candles.length - closedCount) + ' em formação · sem histórico REST';
 }
 function setTimeframe(minutes) {
   selectedTimeframeMinutes = minutes;
@@ -177,7 +178,7 @@ function showLiveTick(asset, payload) {
 
   if (eventTime < lastAcceptedEventTime) return;
   lastAcceptedEventTime = eventTime;
-  tickHistory.push({time:eventTime,price,payload:{openPrice:payload.openPrice,highPrice:payload.highPrice,lowPrice:payload.lowPrice}});
+  tickHistory.push({time:eventTime,price});
   if (tickHistory.length > 3000) tickHistory.splice(0,tickHistory.length-3000);
   tickCount += 1;
   lastValidTickAt = now;
