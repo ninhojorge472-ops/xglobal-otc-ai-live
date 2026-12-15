@@ -41,3 +41,21 @@ export function wilsonLowerBound(wins, decisive, z) {
   const margin = z * Math.sqrt((p * (1 - p) + z2 / (4 * decisive)) / decisive);
   return (center - margin) / denominator;
 }
+
+/**
+ * Reject unresolved overlapping observations within the same hypothesis.
+ * Rows must already have validated finite chronology and stable group keys.
+ */
+export function assertSequentialSettlements(rows, keyForRow) {
+  const ordered = [...rows].sort((a, b) => a.prediction_time_ms - b.prediction_time_ms);
+  const lastByKey = new Map();
+  for (const row of ordered) {
+    const key = keyForRow(row);
+    const previous = lastByKey.get(key);
+    if (previous && row.prediction_time_ms <= previous.settled_time_ms) {
+      throw new RangeError(`Overlapping or unresolved observations for hypothesis ${key}`);
+    }
+    lastByKey.set(key, row);
+  }
+  return true;
+}
