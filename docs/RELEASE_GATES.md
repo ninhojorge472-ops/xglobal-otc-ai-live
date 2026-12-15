@@ -21,6 +21,11 @@ This repository is a read-only market monitor. Passing transport checks does not
 
 - [x] Database-level OOS non-overlap trigger and schema validator passed in CI on commit `f91abb01e8f2b98409b22d34e8bd000e0f66f7d0`; run 49602253003 completed successfully with 5/5 candle tests, 7/7 statistical tests, Wrangler dry-run, replay/evaluator syntax, and SQLite schema validation including the new trigger.
 
+- [ ] Complete the active 60-minute feed soak; current read-only run [49601003108](https://github.com/ninhojorge472-ops/xglobal-otc-ai-live/actions/runs/49601003108) is still in progress as of the latest check. It must finish all ten assets and report ACK/ticks/reconnects/stale periods/gaps.
+- [ ] Complete the new 25-hour longitudinal observation workflow: five sequential 5-hour read-only segments, queued behind the 60-minute soak using the same concurrency lock. This is cumulative segmented observation, not a claim of uninterrupted 25-hour connectivity; segment handoffs are explicit gaps. Each segment fails closed if any authorized symbol lacks a matching ACK or fresh tick. Workflow: `.github/workflows/xglobal-longitudinal-soak.yml`.
+- [x] Added immutable gzip-compressed per-asset/minute raw-tick batches, preserving exact payloads and SHA-256 digests. The schema limits continuous capture to at most 14,400 batch rows/day across ten continuously observed assets, plus event-level entry/exit anchors; it does not yet provision or connect D1.
+- [x] Added offline packer `scripts/pack-paper-tick-batches.mjs`; it validates real XGlobal provenance, freshness, monotonicity, event uniqueness, and raw-payload SHA-256 before compression. It does not generate evidence or write a database.
+
 ## Zero-cost PAPER storage capacity constraint
 
 Cloudflare D1 Workers Free currently includes 100,000 rows written/day, 5 million rows read/day, and 5 GB total storage. Exceeding the daily read/write limits causes D1 queries to fail until the daily reset; this is not a safe assumption for continuous raw-tick ingestion. See the [official D1 pricing limits](https://developers.cloudflare.com/d1/platform/pricing/).
