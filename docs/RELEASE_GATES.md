@@ -59,7 +59,7 @@ Replay is not a mandatory stage. The retained historical archive is the primary 
 
 - Direct 10-symbol probe, syntax/Wrangler/time tests, and browser Preview E2E passed on Worker source commit `d6fa9109833c6ea425d3bc00143eeb98e2494261`; later commits in this branch add statistical tooling, schema draft, tests, and documentation without changing the Worker.
 - Statistical primitive tests passed 5/5 and the isolated PAPER SQLite schema parsed successfully with no market data inserted; CI run `49598208993` (includes replay CLI syntax, 5/5 statistical tests, and schema syntax validation without market fixtures).
-- The latest corrected 60-minute soak is run `49609281168` (in progress at the latest check); no final soak result is claimed.
+- The corrected 60-minute soak completed successfully in run `49609281168`; the later 25-hour segmented observation is tracked separately in run `49609619539`.
 - These checks establish transport, UI, statistical primitive, and schema syntax behavior only; they do not establish predictive accuracy, durable auditability, profitability, or permission to trade.
 
 ## Current interpretation
