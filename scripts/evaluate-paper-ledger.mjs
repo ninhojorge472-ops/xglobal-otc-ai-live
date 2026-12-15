@@ -5,7 +5,7 @@
  */
 import fs from "node:fs";
 import { createHash } from "node:crypto";
-import { assertSequentialSettlements, brierScore, brierSkillScore, inverseNormalCdf, wilsonLowerBound } from "./statistics.mjs";
+import { assertSequentialSettlements, brierScore, brierSkillScore, inverseNormalCdf, passesCalibrationGate, wilsonLowerBound } from "./statistics.mjs";
 
 const ALLOWED_ASSETS = new Set([
   "ADAUSDT.OTC", "BTCUSDT.OTC", "ETHUSDT.OTC", "SOLUSDT.OTC",
@@ -102,7 +102,7 @@ function summarize(rows, minSample, familySize = 1, maxEce = null) {
   const adjustedLower = wilsonLowerBound(wins, decisive, adjustedZ);
   // Accuracy and confidence bounds are reported, never forced through a universal
   // percentage floor. Candidate screening uses only criteria fixed in the preregistration.
-  const calibrationScreen = Number.isFinite(maxEce) && ece <= maxEce;
+  const calibrationScreen = maxEce !== null && passesCalibrationGate(ece, maxEce);
   const positiveEvScreen = decisive >= minSample &&
     roi > 0 && predictedEv > 0 && brierSkill > 0 && calibrationScreen;
 
