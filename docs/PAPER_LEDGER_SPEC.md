@@ -14,7 +14,7 @@ A standalone SQLite/D1-compatible schema draft is in `backend/cloudflare/migrati
 
 ## Required JSONL record
 
-One line represents one actually issued directional PAPER signal after it has settled. The evaluator rejects records that are not explicitly out-of-sample. It also requires the locked preregistration manifest and verifies every row's preregistration ID, prediction/settlement window, and membership in the complete declared hypothesis family. It rejects a new signal for the same asset/timeframe/model hypothesis if the prior signal has not yet settled, preventing overlapping unresolved trades from being counted as independent observations. The Bonferroni family size is taken from that manifest, including hypotheses with no observed records; it is not inferred only from groups that happened to produce trades.
+One line represents one actually issued directional PAPER signal after it has settled. The evaluator rejects records that are not explicitly out-of-sample. It also requires the locked preregistration manifest and verifies every row's preregistration ID, prediction/settlement window, and membership in the complete declared hypothesis family. It rejects a new signal for the same asset/timeframe/model hypothesis if the prior signal has not yet settled, preventing overlapping unresolved trades from being counted as independent observations. The isolated SQLite/D1 schema now enforces the same non-overlap rule with a `BEFORE INSERT` trigger, so the storage layer rejects overlapping OOS windows too. The Bonferroni family size is taken from that manifest, including hypotheses with no observed records; it is not inferred only from groups that happened to produce trades.
 
 Required fields:
 
