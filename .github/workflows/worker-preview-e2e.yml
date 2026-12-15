@@ -79,14 +79,22 @@ jobs:
                   const row = (data.rows || [])
                     .filter(x => x.status || x.deployment_urls?.[0])
                     .sort((a, b) => String(b.modified_at || "").localeCompare(String(a.modified_at || "")))[0];
-                  if (row?.status === "Deployed" && row.deployment_urls?.[0]) {
-                    console.log(JSON.stringify({ stage: "CLOUDFLARE_PREVIEW", worker_commit: row.commit_hash }));
+                  // Never test a Preview from an earlier PR commit. Cloudflare may
+                  // still be publishing the current commit while an older Preview
+                  // remains visible in the PR comment payload.
+                  const exactCommit = String(row?.commit_hash || "").toLowerCase() === String(headSha).toLowerCase();
+                  if (exactCommit && row?.status === "Deployed" && row.deployment_urls?.[0]) {
+                    console.log(JSON.stringify({ stage: "CLOUDFLARE_PREVIEW", worker_commit: row.commit_hash, expected_commit: headSha }));
                     return row.deployment_urls[0].replace(/\/$/, "");
                   }
-                  if (row?.status === "Failed") {
-                    throw new Error(`Latest Cloudflare Preview build failed for commit ${row.commit_hash || "unknown"}.`);
+                  if (exactCommit && row?.status === "Failed") {
+                    throw new Error(`Latest Cloudflare Preview build failed for this exact PR commit ${headSha}.`);
                   }
-                } catch {}
+                } catch (error) {
+                  if (String(error?.message || error).startsWith("Latest Cloudflare Preview build failed for this exact PR commit")) {
+                    throw error;
+                  }
+                }
               }
               await new Promise(resolve => setTimeout(resolve, 10000));
             }
