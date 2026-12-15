@@ -11,6 +11,14 @@ const TENANT_URL = `https://broker-api.mybrokerdev.com/tenants/domain/${DOMAIN}`
 const TRADEROOM_URL = `https://${DOMAIN}/traderoom?ticker=ADAUSDT.OTC`;
 const AGGREGATOR_BASE = "https://symbol-prices-aggregator.mybrokerdev.com";
 
+// Ephemeral isolate cache only: no credentials or keys are persisted to storage.
+let cachedTenantSlot = null;
+let cachedTenantSlotAt = 0;
+let cachedPublicAggregatorKey = null;
+let cachedPublicAggregatorKeyAt = 0;
+const SLOT_CACHE_TTL_MS = 5 * 60_000;
+const PUBLIC_KEY_CACHE_TTL_MS = 10 * 60_000;
+
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
     status,
@@ -28,25 +36,39 @@ function normalizeSymbol(value) {
 }
 
 async function discoverSlot(env) {
+  const now = Date.now();
   const fallback = String(env.XGLOBAL_SLOT || "mybroker-8").trim();
+  if (cachedTenantSlot && now - cachedTenantSlotAt < SLOT_CACHE_TTL_MS) {
+    return cachedTenantSlot;
+  }
+  let slot = fallback;
   try {
     const response = await fetch(TENANT_URL, {
       headers: { Accept: "application/json" },
       signal: AbortSignal.timeout(8000),
     });
-    if (!response.ok) return fallback;
-    const tenant = await response.json();
-    return typeof tenant.symbolSlotName === "string" && tenant.symbolSlotName.trim()
-      ? tenant.symbolSlotName.trim()
-      : fallback;
+    if (response.ok) {
+      const tenant = await response.json();
+      if (typeof tenant.symbolSlotName === "string" && tenant.symbolSlotName.trim()) {
+        slot = tenant.symbolSlotName.trim();
+      }
+    }
   } catch {
-    return fallback;
+    // The configured public slot remains the explicit fallback.
   }
+  cachedTenantSlot = slot;
+  cachedTenantSlotAt = now;
+  return slot;
 }
 
 async function resolvePublicAggregatorKey(env, forceRefresh = false) {
   if (!forceRefresh && env.XGLOBAL_SYMBOL_API_KEY) {
     return String(env.XGLOBAL_SYMBOL_API_KEY).trim();
+  }
+  const now = Date.now();
+  if (!forceRefresh && cachedPublicAggregatorKey &&
+      now - cachedPublicAggregatorKeyAt < PUBLIC_KEY_CACHE_TTL_MS) {
+    return cachedPublicAggregatorKey;
   }
   const htmlResponse = await fetch(TRADEROOM_URL, {
     headers: { Accept: "text/html" },
@@ -68,7 +90,9 @@ async function resolvePublicAggregatorKey(env, forceRefresh = false) {
     /symbol-prices-aggregator\.mybrokerdev\.com[\s\S]{0,260}?["']api-key["']\s*:\s*["']([^"']+)["']/
   );
   if (!keyMatch?.[1]) throw new Error("PUBLIC_AGGREGATOR_KEY_NOT_FOUND");
-  return keyMatch[1];
+  cachedPublicAggregatorKey = keyMatch[1];
+  cachedPublicAggregatorKeyAt = now;
+  return cachedPublicAggregatorKey;
 }
 
 async function discoverOpenSymbols(env) {
