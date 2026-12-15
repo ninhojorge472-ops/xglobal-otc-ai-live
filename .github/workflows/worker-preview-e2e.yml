@@ -412,28 +412,50 @@ jobs:
               throw new Error(`Frontend browser errors were detected. pageErrors=${JSON.stringify(pageErrors)} consoleErrors=${JSON.stringify(consoleErrors)}`);
             }
 
-            // Verify the new fail-closed ACK deadline independently. This mock
-            // sends application heartbeats but deliberately never sends a
-            // matching subscription ACK; the browser must still close at 15 s.
+            // Verify the fail-closed ACK deadline independently with a controlled
+            // browser transport. It emits heartbeats but never emits a subscription
+            // ACK or market ticks, so this is a protocol test, not synthetic market data.
             const ackTimeoutPage = await browser.newPage();
-            let ackHeartbeatTimer = null;
             await ackTimeoutPage.addInitScript(() => {
               window.__ackTimeoutCloseCodes = [];
-              const NativeWebSocket = window.WebSocket;
-              window.WebSocket = class AckTimeoutObservedWebSocket extends NativeWebSocket {
-                constructor(...args) {
-                  super(...args);
-                  this.addEventListener("close", event => window.__ackTimeoutCloseCodes.push(event.code));
+              class HeartbeatWithoutAckWebSocket extends EventTarget {
+                constructor(url) {
+                  super();
+                  this.url = url;
+                  this.readyState = 0;
+                  this.heartbeatTimer = null;
+                  setTimeout(() => {
+                    if (this.readyState !== 0) return;
+                    this.readyState = 1;
+                    this.dispatchEvent(new Event("open"));
+                    this.heartbeatTimer = setInterval(() => {
+                      if (this.readyState === 1) {
+                        this.dispatchEvent(new MessageEvent("message", {
+                          data: JSON.stringify({ event: "ping" })
+                        }));
+                      }
+                    }, 4000);
+                  }, 0);
                 }
-              };
-            });
-            await ackTimeoutPage.routeWebSocket(url => new URL(url).pathname === "/stream", route => {
-              ackHeartbeatTimer = setInterval(() => {
-                try { route.send(JSON.stringify({ event: "ping" })); } catch {}
-              }, 4000);
-            });
-            ackTimeoutPage.on("close", () => {
-              if (ackHeartbeatTimer) clearInterval(ackHeartbeatTimer);
+                send() {
+                  if (this.readyState !== 1) throw new Error("WebSocket is not open");
+                }
+                close(code = 1000, reason = "") {
+                  if (this.readyState >= 2) return;
+                  this.readyState = 2;
+                  if (this.heartbeatTimer) clearInterval(this.heartbeatTimer);
+                  window.__ackTimeoutCloseCodes.push(code);
+                  setTimeout(() => {
+                    this.readyState = 3;
+                    this.dispatchEvent(new CloseEvent("close", { code, reason, wasClean: true }));
+                  }, 0);
+                }
+              }
+              HeartbeatWithoutAckWebSocket.CONNECTING = 0;
+              HeartbeatWithoutAckWebSocket.OPEN = 1;
+              HeartbeatWithoutAckWebSocket.CLOSING = 2;
+              HeartbeatWithoutAckWebSocket.CLOSED = 3;
+              window.WebSocket = HeartbeatWithoutAckWebSocket;
             });
             await ackTimeoutPage.route("**/xglobal-otc-ai-live/**", async route => {
               const pathname = new URL(route.request().url()).pathname;
@@ -466,7 +488,6 @@ jobs:
               throw new Error("A stream with heartbeats but no matching ACK was not closed with code 4002.");
             }
             console.log(JSON.stringify({ stage: "ACK_TIMEOUT_FAIL_CLOSED", ...ackTimeoutEvidence }));
-            if (ackHeartbeatTimer) clearInterval(ackHeartbeatTimer);
             await ackTimeoutPage.close();
           } finally {
             await browser.close();
