@@ -154,9 +154,12 @@ jobs:
               try { parsedUrl = new URL(socket.url()); } catch { return; }
               if (parsedUrl.pathname !== "/stream") return;
               stream.opened = true;
-              socket.on("framereceived", frame => {
+              // Playwright emits the frame payload itself (string or Buffer), not
+              // an object with a nested .payload property.
+              socket.on("framereceived", payload => {
+                const raw = Buffer.isBuffer(payload) ? payload.toString("utf8") : String(payload);
                 let message;
-                try { message = JSON.parse(String(frame.payload)); } catch { return; }
+                try { message = JSON.parse(raw); } catch { return; }
                 if (message?.type === "subscribed" && String(message.ticker || "").toUpperCase() === symbol) {
                   stream.ack = true;
                 }
@@ -198,6 +201,15 @@ jobs:
               }
             }
 
+            // Observe a real M1 bucket rollover; no synthetic ticks are injected.
+            await page.locator('[data-timeframe="1"]').click();
+            await page.waitForFunction(() => {
+              const states = Array.from(document.querySelectorAll("#live-candles [data-candle-state]"))
+                .map(node => node.getAttribute("data-candle-state"));
+              return states.includes("CLOSED") && states.includes("FORMING");
+            }, { timeout: 90000 });
+            const closedM1Observed = true;
+
             // Verify asset switching discards the prior chart and accepts only the new asset.
             await page.locator("#asset-select").selectOption("BTCUSDT.OTC");
             await page.waitForFunction(() =>
@@ -234,13 +246,10 @@ jobs:
               horizontalOverflow: document.documentElement.scrollWidth > window.innerWidth,
               chartWidth: Math.round(document.querySelector(".chart-area")?.getBoundingClientRect().width || 0)
             }));
-            console.log(JSON.stringify({ stage: "BROWSER_E2E", stream, switchedToBtc, ui, mobile, pageErrors, consoleErrors }));
+            console.log(JSON.stringify({ stage: "BROWSER_E2E", stream, switchedToBtc, closedM1Observed, ui, mobile, pageErrors, consoleErrors }));
 
-            // The frontend itself rejects price updates until it has received the
-            // matching ACK, and only changes this status after accepting a fresh
-            // tick. The rendered SVG candle is therefore the end-to-end proof.
-            if (!stream.opened) {
-              throw new Error("Browser did not open the Worker /stream WebSocket.");
+            if (!stream.opened || !stream.ack || !stream.validTick) {
+              throw new Error("Browser did not independently observe the matching XGlobal ACK and a fresh valid tick on /stream.");
             }
             if (ui.status !== "Recebendo cotações XGlobal" || ui.metric !== "TICKS AO VIVO") {
               throw new Error("Frontend never entered its ACK-gated live-tick state.");
