@@ -1,0 +1,176 @@
+name: XGlobal authorized universe probe (read-only)
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/xglobal-universe-probe.yml"
+      - "backend/cloudflare/src/**"
+      - "backend/cloudflare/wrangler.toml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  direct-wss-probe:
+    name: "Direct XGlobal · ${{ matrix.symbol }}"
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    strategy:
+      fail-fast: false
+      max-parallel: 10
+      matrix:
+        symbol:
+          - ADAUSDT.OTC
+          - BTCUSDT.OTC
+          - ETHUSDT.OTC
+          - SOLUSDT.OTC
+          - XRPUSDT.OTC
+          - EURUSD.OTC
+          - GBPUSD.OTC
+          - EURGBP.OTC
+          - USDJPY.OTC
+          - GOOGLUSDT.OTC
+    env:
+      TEST_SYMBOL: ${{ matrix.symbol }}
+      PAPER_ONLY: ACTIVE
+      XGLOBAL_ONLY: ACTIVE
+      SHADOW_ONLY: "true"
+      REAL_ORDERS: "0"
+      LIVE_EXECUTION: DISABLED
+      EXTERNAL_FALLBACKS_DISABLED: "true"
+      SYNTHETIC_DATA: PROHIBITED
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Verify DNS, TLS, matching subscription ACK and first fresh tick
+        run: |
+          node --input-type=module <<'NODE'
+          import dns from "node:dns/promises";
+
+          const symbol = process.env.TEST_SYMBOL;
+          const allowed = new Set([
+            "ADAUSDT.OTC", "BTCUSDT.OTC", "ETHUSDT.OTC", "SOLUSDT.OTC",
+            "XRPUSDT.OTC", "EURUSD.OTC", "GBPUSD.OTC", "EURGBP.OTC",
+            "USDJPY.OTC", "GOOGLUSDT.OTC"
+          ]);
+          const report = {
+            symbol,
+            governance: {
+              paper_only: process.env.PAPER_ONLY,
+              xglobal_only: process.env.XGLOBAL_ONLY,
+              shadow_only: process.env.SHADOW_ONLY,
+              real_orders: Number(process.env.REAL_ORDERS),
+              live_execution: process.env.LIVE_EXECUTION,
+              external_fallbacks_disabled: process.env.EXTERNAL_FALLBACKS_DISABLED,
+              synthetic_data: process.env.SYNTHETIC_DATA
+            },
+            dns_ok: false,
+            websocket_open: false,
+            subscribe_sent: false,
+            matching_ack: false,
+            fresh_tick: false,
+            tick_age_ms: null,
+            result: "NOT_RUN"
+          };
+
+          function finishReport() {
+            console.log(JSON.stringify(report, null, 2));
+          }
+
+          if (!allowed.has(symbol)) {
+            report.result = "REJECTED_SYMBOL";
+            finishReport();
+            process.exit(1);
+          }
+
+          try {
+            const records = await dns.lookup("symbol-ws.mybrokerdev.com", { all: true });
+            report.dns_ok = records.length > 0;
+          } catch (error) {
+            report.result = "DNS_FAILED";
+            report.error = String(error.message || error);
+            finishReport();
+            process.exit(1);
+          }
+
+          const ws = new WebSocket("wss://symbol-ws.mybrokerdev.com/ws?slot=mybroker-8");
+          const outcome = await new Promise((resolve) => {
+            let settled = false;
+            let acknowledged = false;
+            const timer = setTimeout(() => finish("TIMEOUT"), 35000);
+
+            function finish(result) {
+              if (settled) return;
+              settled = true;
+              clearTimeout(timer);
+              report.matching_ack = acknowledged;
+              report.result = result;
+              try { ws.close(1000, "Read-only probe complete"); } catch {}
+              resolve();
+            }
+
+            ws.addEventListener("open", () => {
+              report.websocket_open = true;
+              try {
+                ws.send(JSON.stringify({ event: "subscribe", pair: symbol }));
+                report.subscribe_sent = true;
+              } catch (error) {
+                report.error = String(error.message || error);
+                finish("SUBSCRIBE_SEND_FAILED");
+              }
+            });
+
+            ws.addEventListener("message", (event) => {
+              let message;
+              try { message = JSON.parse(String(event.data)); } catch { return; }
+
+              if (message?.event === "ping") {
+                if (ws.readyState === WebSocket.OPEN) {
+                  try { ws.send(JSON.stringify({ event: "pong" })); } catch {}
+                }
+                return;
+              }
+
+              if (message?.type === "subscribed" &&
+                  String(message.ticker || "").trim().toUpperCase() === symbol) {
+                acknowledged = true;
+                report.matching_ack = true;
+                return;
+              }
+
+              if (message?.event === "symbol.price.update" && acknowledged &&
+                  String(message?.payload?.pair || "").trim().toUpperCase() === symbol) {
+                const price = Number(message.payload.closePrice);
+                const timestamp = Number(message.payload.time);
+                const now = Date.now();
+                const age = now - timestamp;
+                if (!Number.isFinite(price) || price <= 0 ||
+                    !Number.isFinite(timestamp) || timestamp < 1e12 ||
+                    age < -120000 || age > 25000) return;
+                report.fresh_tick = true;
+                report.tick_age_ms = age;
+                finish("LIVE_TICKS_CONFIRMED");
+              }
+            });
+
+            ws.addEventListener("error", () => finish("WEBSOCKET_ERROR"));
+            ws.addEventListener("close", (event) => {
+              if (!settled) {
+                report.close_code = event.code;
+                finish(acknowledged ? "CLOSED_BEFORE_VALID_TICK" : "CLOSED_BEFORE_ACK");
+              }
+            });
+          });
+
+          finishReport();
+          if (report.result !== "LIVE_TICKS_CONFIRMED" ||
+              !report.matching_ack || !report.fresh_tick ||
+              report.governance.real_orders !== 0 ||
+              report.governance.live_execution !== "DISABLED") {
+            process.exit(1);
+          }
+          NODE
