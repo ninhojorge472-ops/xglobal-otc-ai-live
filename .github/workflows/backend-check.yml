@@ -47,6 +47,7 @@ jobs:
           node --check scripts/statistics.mjs
           node --check scripts/replay-paper-ledger.mjs
           node --check scripts/pack-paper-tick-batches.mjs
+          node --check scripts/xglobal-observation.mjs
       - name: Test statistical confidence and multiple-testing primitives
         run: node --test tests/statistics.test.mjs
       - name: Validate isolated PAPER SQLite/D1 schema without market fixtures
