@@ -27,6 +27,7 @@ expected_triggers = {
     "paper_ticks_no_update", "paper_ticks_no_delete",
     "paper_prereg_no_update", "paper_prereg_no_delete",
     "paper_signals_no_update", "paper_signals_no_delete",
+    "paper_signals_no_overlapping_oos",
     "paper_audit_no_update", "paper_audit_no_delete",
 }
 actual_triggers = {
@@ -68,4 +69,4 @@ tick_columns = {
 if "raw_payload" not in tick_columns:
     raise SystemExit("Source tick store must retain exact raw WebSocket payload bytes")
 
-print("PAPER_SCHEMA_SQLITE_VALID: tables, indexes, foreign keys, and append-only triggers and settlement payload digest links parsed.")
+print("PAPER_SCHEMA_SQLITE_VALID: tables, indexes, foreign keys, append-only triggers, settlement payload digest links, and OOS overlap guard parsed.")
