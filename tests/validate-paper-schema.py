@@ -69,4 +69,72 @@ tick_columns = {
 if "raw_payload" not in tick_columns:
     raise SystemExit("Source tick store must retain exact raw WebSocket payload bytes")
 
+
+# Non-market schema fixtures below exist only in this in-memory SQLite test.
+# They verify database constraints; they are never exported as trading evidence.
+connection.execute(
+    """INSERT INTO paper_preregistrations
+       (preregistration_id, registered_at_ms, oos_start_ms, oos_end_ms,
+        hypothesis_family_json, preregistration_sha256, protocol_version)
+       VALUES (?, ?, ?, ?, ?, ?, ?)""",
+    ("schema-test", 100, 500, 5000, "[]", "a" * 64, "schema-test-v1"),
+)
+
+test_ticks = [
+    ("entry-1", 1000, 100.0, "b" * 64),
+    ("exit-1", 2000, 101.0, "c" * 64),
+    ("entry-2", 3000, 102.0, "d" * 64),
+    ("exit-2", 4000, 103.0, "e" * 64),
+]
+for event_id, observed, price, digest in test_ticks:
+    connection.execute(
+        """INSERT INTO paper_source_ticks
+           (source_event_id, asset, observed_at_ms, received_at_ms, price,
+            raw_payload, source, synthetic, payload_sha256)
+           VALUES (?, 'BTCUSDT.OTC', ?, ?, ?, ?, 'XGLOBAL_ONLY', 0, ?)""",
+        (event_id, observed, observed + 1, price, "schema-only-" + event_id, digest),
+    )
+
+signal_columns_sql = """
+INSERT INTO paper_signals (
+  event_id, preregistration_id, asset, timeframe, model_version, model_hash,
+  data_source, synthetic, signal, predicted_probability, prediction_time_ms,
+  entry_time_ms, expiry_time_ms, settled_time_ms,
+  entry_source_event_id, entry_tick_time_ms, entry_payload_sha256, entry_price,
+  exit_source_event_id, exit_tick_time_ms, exit_payload_sha256, exit_price,
+  payout, outcome, created_at_ms
+) VALUES (?, 'schema-test', 'BTCUSDT.OTC', 'M1', 'schema-model', ?, 'XGLOBAL_ONLY',
+          0, 'COMPRA', 0.9, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0.85, 'WIN', ?)
+"""
+model_digest = "f" * 64
+connection.execute(
+    signal_columns_sql,
+    ("signal-1", model_digest, 900, 1000, 2000, 2000,
+     "entry-1", 1000, "b" * 64, 100.0,
+     "exit-1", 2000, "c" * 64, 101.0, 2001),
+)
+
+try:
+    connection.execute(
+        signal_columns_sql,
+        ("signal-2", model_digest, 1500, 3000, 4000, 4000,
+         "entry-2", 3000, "d" * 64, 102.0,
+         "exit-2", 4000, "e" * 64, 103.0, 4001),
+    )
+except sqlite3.IntegrityError as error:
+    if "PAPER_OOS_OVERLAP" not in str(error):
+        raise
+else:
+    raise SystemExit("Database accepted overlapping OOS signals for the same hypothesis")
+
+for table, event_id in [("paper_source_ticks", "entry-1"), ("paper_signals", "signal-1")]:
+    try:
+        connection.execute(f"DELETE FROM {table} WHERE " +
+                           ("source_event_id" if table == "paper_source_ticks" else "event_id") +
+                           " = ?", (event_id,))
+    except sqlite3.IntegrityError:
+        pass
+    else:
+        raise SystemExit(f"Append-only DELETE guard failed for {table}")
+
 print("PAPER_SCHEMA_SQLITE_VALID: tables, indexes, foreign keys, append-only triggers, settlement payload digest links, and OOS overlap guard parsed.")
