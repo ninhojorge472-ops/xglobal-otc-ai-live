@@ -67,3 +67,17 @@ Replay is not a mandatory stage. The retained historical archive is the primary 
 ## Current interpretation
 
 A successful connection proves that the public feed can be reached and that a matching subscription ACK and fresh tick were observed during that probe. It does not prove continuous availability, complete candle history, predictive edge, profitability, or permission to trade.
+
+
+## Verification refresh — HEAD c8fc63fb700f32079b860b950b1df67117458077 (15 Dec 2026)
+
+The following four read-only workflows completed successfully on this exact PR HEAD:
+
+- Direct XGlobal WebSocket diagnostic: [run 49654664562](https://github.com/ninhojorge472-ops/xglobal-otc-ai-live/actions/runs/49654664562).
+- XGlobal bridge validation: [run 49654660667](https://github.com/ninhojorge472-ops/xglobal-otc-ai-live/actions/runs/49654660667).
+- Authorized ten-symbol universe probe: [run 49654660656](https://github.com/ninhojorge472-ops/xglobal-otc-ai-live/actions/runs/49654660656).
+- Cloudflare Preview Worker + browser E2E: [run 49654660632](https://github.com/ninhojorge472-ops/xglobal-otc-ai-live/actions/runs/49654660632).
+
+These results refresh transport, bridge, authorized-symbol, and Preview/browser evidence for the exact current HEAD. They do not close the separate elapsed-duration M1/M5/M15/M30/H1 candle-boundary gate, do not create durable PAPER storage, and do not establish predictive performance or production readiness. The 60-minute soak evidence remains run 49609281168 on its earlier commit; it is not represented as a new soak on this HEAD. No historical archive or workflow artifact was available in the latest run, so no historical evaluation is claimed.
+
+The PR remains Draft and unmerged. The production release audit remains fail-closed by design.
