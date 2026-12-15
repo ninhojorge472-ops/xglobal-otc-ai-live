@@ -79,7 +79,7 @@ connection.execute(
        (preregistration_id, registered_at_ms, oos_start_ms, oos_end_ms,
         hypothesis_family_json, preregistration_sha256, protocol_version)
        VALUES (?, ?, ?, ?, ?, ?, ?)""",
-    ("schema-test", 100, 500, 5000, "[]", "a" * 64, "schema-test-v1"),
+    ("schema-test", 100, 500, 5000, "[{}]", "a" * 64, "schema-test-v1"),
 )
 
 connection.execute(
