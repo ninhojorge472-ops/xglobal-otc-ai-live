@@ -6,16 +6,16 @@ This repository is a read-only market monitor. Passing transport checks does not
 
 - [x] Fixed ten-symbol OTC allowlist is enforced by the Worker and frontend.
 - [x] Direct XGlobal WebSocket diagnostics: DNS, TLS, matching subscription ACK, and fresh first tick.
-- [x] Latest branch run probed all ten allowlisted symbols successfully (run 49589507738).
-- [x] Worker syntax and Wrangler dry-run validation passed for the candle-closure change (run 49589507986).
-- [x] Browser E2E includes matching ACK/tick, asset switching, reconnection, mobile overflow, and fail-closed ACK timeout checks.
-- [x] Candle state is now based on elapsed wall-clock interval, not merely the arrival of a later bucket.
+- [x] Latest completed branch universe probe tested all ten allowlisted symbols successfully (run 49590253106).
+- [x] Worker/frontend/helper syntax and Wrangler dry-run passed; candle clock boundary tests passed for M1, M5, M15, M30, and H1 (run 49590254994).
+- [x] Browser E2E workflow contains matching ACK/tick, asset switching, reconnection, mobile overflow, fail-closed ACK timeout, and branch-local candle helper coverage. The newest E2E run is still pending/in progress; do not count it as passed yet.
+- [x] Candle state is based on elapsed wall-clock interval, not merely the arrival of a later bucket; close-boundary logic is isolated and unit-tested for all five supported intervals.
 - [x] Signal endpoint remains AGUARDAR / certified=false.
 - [x] PAPER_ONLY, SHADOW_ONLY, zero real orders, and disabled live execution remain enforced.
 
 ## Still required before a production release
 
-- [ ] Complete the latest Preview/browser E2E run and resolve any failures.
+- [ ] Complete the latest Preview/browser E2E run and resolve any failures. Current newest run: 49590397916.
 - [ ] Run a sustained read-only feed soak (at least 60 minutes) with reconnect, stale-feed, gap, and per-symbol evidence. A short CI probe is not a soak test.
 - [ ] Validate M1, M5, M15, M30, and H1 candle boundaries over their actual elapsed durations, including sparse ticks, gaps, reconnects, and session boundaries. UI button activation alone is not certification.
 - [ ] Define and implement a durable, append-only PAPER ledger with idempotent event IDs, source timestamps, model/version hashes, asset/timeframe, entry/expiry rules, payout, settlement result, and audit trail. Do not write to protected operational or historical databases.
