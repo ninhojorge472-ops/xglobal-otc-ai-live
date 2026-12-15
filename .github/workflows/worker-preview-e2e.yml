@@ -427,7 +427,7 @@ jobs:
                 }
               };
             });
-            await ackTimeoutPage.routeWebSocket(/\\/stream\\?/, route => {
+            await ackTimeoutPage.routeWebSocket(url => new URL(url).pathname === "/stream", route => {
               ackHeartbeatTimer = setInterval(() => {
                 try { route.send(JSON.stringify({ event: "ping" })); } catch {}
               }, 4000);
