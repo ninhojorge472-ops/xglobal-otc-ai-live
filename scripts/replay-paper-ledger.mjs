@@ -56,6 +56,7 @@ function validateTicks(rows) {
       fail(`ticks line ${line}: invalid observation/receive timestamp`);
     }
     if (!Number.isFinite(tick.price) || tick.price <= 0) fail(`ticks line ${line}: invalid price`);
+    if (typeof tick.payload_sha256 !== "string" || !/^[a-f0-9]{64}$/i.test(tick.payload_sha256)) {\n      fail(`ticks line ${line}: missing raw payload SHA-256`);\n    }
     if (tick.received_at_ms < tick.observed_at_ms ||
         tick.received_at_ms - tick.observed_at_ms > MAX_TICK_AGE_MS) {
       fail(`ticks line ${line}: stale tick or receive clock precedes observation`);
