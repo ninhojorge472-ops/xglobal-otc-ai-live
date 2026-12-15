@@ -3,8 +3,42 @@
 -- Apply only to a separately provisioned, access-controlled D1 database after review.
 PRAGMA foreign_keys = ON;
 
+-- One immutable compressed raw-payload batch per asset/minute. This keeps
+-- continuous capture write volume bounded while retaining every exact payload.
+CREATE TABLE IF NOT EXISTS paper_tick_batches (
+  batch_id TEXT PRIMARY KEY,
+  asset TEXT NOT NULL CHECK (asset IN (
+    'ADAUSDT.OTC','BTCUSDT.OTC','ETHUSDT.OTC','SOLUSDT.OTC','XRPUSDT.OTC',
+    'EURUSD.OTC','GBPUSD.OTC','EURGBP.OTC','USDJPY.OTC','GOOGLUSDT.OTC'
+  )),
+  bucket_start_ms INTEGER NOT NULL CHECK (bucket_start_ms >= 0),
+  bucket_end_ms INTEGER NOT NULL CHECK (bucket_end_ms = bucket_start_ms + 60000),
+  first_tick_time_ms INTEGER NOT NULL CHECK (first_tick_time_ms >= bucket_start_ms),
+  last_tick_time_ms INTEGER NOT NULL CHECK (last_tick_time_ms < bucket_end_ms),
+  event_count INTEGER NOT NULL CHECK (event_count > 0),
+  first_event_id TEXT NOT NULL,
+  last_event_id TEXT NOT NULL,
+  raw_payloads_gzip_base64 TEXT NOT NULL CHECK (length(raw_payloads_gzip_base64) > 0),
+  uncompressed_payloads_sha256 TEXT NOT NULL CHECK (
+    length(uncompressed_payloads_sha256) = 64 AND uncompressed_payloads_sha256 NOT GLOB '*[^a-fA-F0-9]*'
+  ),
+  compressed_payloads_sha256 TEXT NOT NULL CHECK (
+    length(compressed_payloads_sha256) = 64 AND compressed_payloads_sha256 NOT GLOB '*[^a-fA-F0-9]*'
+  ),
+  source TEXT NOT NULL CHECK (source = 'XGLOBAL_ONLY'),
+  synthetic INTEGER NOT NULL DEFAULT 0 CHECK (synthetic = 0),
+  created_at_ms INTEGER NOT NULL CHECK (created_at_ms > 0),
+  UNIQUE (asset, bucket_start_ms),
+  UNIQUE (batch_id, asset)
+);
+
+CREATE INDEX IF NOT EXISTS idx_paper_batches_asset_bucket
+  ON paper_tick_batches(asset, bucket_start_ms);
+
 CREATE TABLE IF NOT EXISTS paper_source_ticks (
   source_event_id TEXT PRIMARY KEY,
+  batch_id TEXT NOT NULL,
+  batch_event_index INTEGER NOT NULL CHECK (batch_event_index >= 0),
   asset TEXT NOT NULL CHECK (asset IN (
     'ADAUSDT.OTC','BTCUSDT.OTC','ETHUSDT.OTC','SOLUSDT.OTC','XRPUSDT.OTC',
     'EURUSD.OTC','GBPUSD.OTC','EURGBP.OTC','USDJPY.OTC','GOOGLUSDT.OTC'
@@ -18,7 +52,9 @@ CREATE TABLE IF NOT EXISTS paper_source_ticks (
   payload_sha256 TEXT NOT NULL CHECK (
     length(payload_sha256) = 64 AND payload_sha256 NOT GLOB '*[^a-fA-F0-9]*'
   ),
-  UNIQUE (source_event_id, asset, observed_at_ms, price, payload_sha256)
+  UNIQUE (source_event_id, asset, observed_at_ms, price, payload_sha256),
+  UNIQUE (batch_id, batch_event_index),
+  FOREIGN KEY (batch_id, asset) REFERENCES paper_tick_batches(batch_id, asset)
 );
 
 CREATE INDEX IF NOT EXISTS idx_paper_ticks_asset_time
@@ -114,6 +150,11 @@ CREATE TABLE IF NOT EXISTS paper_audit_log (
     length(detail_sha256) = 64 AND detail_sha256 NOT GLOB '*[^a-fA-F0-9]*'
   )
 );
+
+CREATE TRIGGER IF NOT EXISTS paper_batches_no_update
+BEFORE UPDATE ON paper_tick_batches BEGIN SELECT RAISE(ABORT, 'PAPER_BATCHES_APPEND_ONLY'); END;
+CREATE TRIGGER IF NOT EXISTS paper_batches_no_delete
+BEFORE DELETE ON paper_tick_batches BEGIN SELECT RAISE(ABORT, 'PAPER_BATCHES_APPEND_ONLY'); END;
 
 -- Append-only guarantees at the database layer. Corrections require a new
 -- compensating audit event; historical evidence is never rewritten.
