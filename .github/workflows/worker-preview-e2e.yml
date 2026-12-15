@@ -135,8 +135,9 @@ jobs:
           const governanceSignal = await request(`/api/signal?asset=${encodeURIComponent(symbol)}`);
           if (governanceSignal.body?.signal !== "AGUARDAR" ||
               governanceSignal.body?.certified !== false ||
-              governanceSignal.body?.real_orders !== 0 ||
-              governanceSignal.body?.live_execution !== undefined) {
+              governanceSignal.body?.paper_only !== true ||
+              governanceSignal.body?.shadow_only !== true ||
+              governanceSignal.body?.real_orders !== 0) {
             throw new Error("Signal endpoint emitted a non-HOLD or certified signal, or exposed an unexpected execution state.");
           }
           console.log(JSON.stringify({ stage: "GOVERNANCE_ASSERTIONS", paper_only: health.body.paper_only, shadow_only: health.body.shadow_only, real_orders: health.body.real_orders, live_execution: health.body.live_execution, model_state: governanceStatus.body.models.state, signal: governanceSignal.body.signal, certified: governanceSignal.body.certified }));
