@@ -4,6 +4,7 @@
  * Reads only observed XGlobal OOS settlements. It never creates trades or data.
  */
 import fs from "node:fs";
+import { createHash } from "node:crypto";
 import { inverseNormalCdf, wilsonLowerBound } from "./statistics.mjs";
 
 const ALLOWED_ASSETS = new Set([
@@ -103,6 +104,9 @@ function summarize(rows, minSample, familySize = 1) {
     wilson_95_lower: lower,
     bonferroni_wilson_lower: adjustedLower,
     multiple_testing_family_size: familySize,
+  preregistration_id: manifest.preregistration_id,
+  preregistration_manifest_sha256: manifestSha256,
+  unobserved_preregistered_hypotheses: familySize - groups.size,
     brier,
     ece_10_bins: ece,
     calibration_bins: calibrationBins,
@@ -112,6 +116,47 @@ function summarize(rows, minSample, familySize = 1) {
     mean_predicted_ev: predictedEv,
     min_sample: minSample,
     candidate_80pct_gate_pass: pass
+  };
+}
+
+function hypothesisKey(item) {
+  return [item.asset, item.timeframe, item.model_version, item.model_hash].join("|");
+}
+
+function loadPreregistration(path) {
+  let manifest;
+  try { manifest = JSON.parse(fs.readFileSync(path, "utf8")); }
+  catch { fail("Invalid or unreadable preregistration manifest JSON"); }
+  if (typeof manifest.preregistration_id !== "string" || !manifest.preregistration_id.trim()) {
+    fail("Preregistration manifest requires preregistration_id");
+  }
+  if (!Number.isSafeInteger(manifest.registered_at_ms) ||
+      !Number.isSafeInteger(manifest.oos_start_ms) ||
+      !Number.isSafeInteger(manifest.oos_end_ms) ||
+      !(manifest.registered_at_ms > 0 &&
+        manifest.registered_at_ms < manifest.oos_start_ms &&
+        manifest.oos_start_ms < manifest.oos_end_ms)) {
+    fail("Preregistration timestamps must prove registration before the untouched OOS window");
+  }
+  if (!Array.isArray(manifest.hypotheses) || manifest.hypotheses.length < 1) {
+    fail("Preregistration manifest must enumerate the complete hypothesis family");
+  }
+  const family = new Set();
+  for (const [index, item] of manifest.hypotheses.entries()) {
+    if (!ALLOWED_ASSETS.has(item.asset) || !ALLOWED_TIMEFRAMES.has(item.timeframe) ||
+        typeof item.model_version !== "string" || !item.model_version.trim() ||
+        typeof item.model_hash !== "string" || !/^[a-f0-9]{64}$/i.test(item.model_hash)) {
+      fail(`Preregistration hypothesis ${index + 1} has invalid asset/timeframe/model identity`);
+    }
+    const key = hypothesisKey(item);
+    if (family.has(key)) fail(`Preregistration manifest contains duplicate hypothesis ${key}`);
+    family.add(key);
+  }
+  const raw = fs.readFileSync(path);
+  return {
+    manifest,
+    family,
+    sha256: createHash("sha256").update(raw).digest("hex")
   };
 }
 
@@ -186,16 +231,31 @@ function loadLedger(path) {
 }
 
 const input = process.argv[2];
-if (!input) {
-  console.error("Usage: node scripts/evaluate-paper-ledger.mjs <actual-oos-ledger.jsonl> [minimum-decisive-sample]");
+const manifestPath = process.argv[3];
+if (!input || !manifestPath) {
+  console.error("Usage: node scripts/evaluate-paper-ledger.mjs <actual-oos-ledger.jsonl> <locked-preregistration.json> [minimum-decisive-sample]");
   process.exit(2);
 }
 if (!fs.existsSync(input)) fail(`Ledger file not found: ${input}`);
-const minSample = process.argv[3] === undefined ? DEFAULT_MIN_SAMPLE : Number(process.argv[3]);
+if (!fs.existsSync(manifestPath)) fail(`Preregistration manifest not found: ${manifestPath}`);
+const minSample = process.argv[4] === undefined ? DEFAULT_MIN_SAMPLE : Number(process.argv[4]);
 if (!Number.isSafeInteger(minSample) || minSample < 1) fail("minimum-decisive-sample must be a positive integer");
 
+const { manifest, family, sha256: manifestSha256 } = loadPreregistration(manifestPath);
 const rows = loadLedger(input);
 if (!rows.length) fail("Ledger contains no settled OOS rows");
+for (const [index, row] of rows.entries()) {
+  if (row.preregistration_id !== manifest.preregistration_id) {
+    fail(`Line ${index + 1}: row preregistration_id does not match locked manifest`);
+  }
+  if (row.prediction_time_ms < manifest.oos_start_ms ||
+      row.settled_time_ms > manifest.oos_end_ms) {
+    fail(`Line ${index + 1}: row falls outside preregistered OOS window`);
+  }
+  if (!family.has(hypothesisKey(row))) {
+    fail(`Line ${index + 1}: row hypothesis is not in the preregistered family`);
+  }
+}
 
 const groups = new Map();
 for (const row of rows) {
@@ -203,12 +263,12 @@ for (const row of rows) {
   if (!groups.has(key)) groups.set(key, []);
   groups.get(key).push(row);
 }
-const familySize = groups.size;
+const familySize = family.size;
 const grouped = Array.from(groups.entries()).map(([key, groupRows]) => ({
   key,
   ...summarize(groupRows, minSample, familySize)
 }));
-const overall = summarize(rows, minSample);
+const overall = summarize(rows, minSample, familySize);
 const exploratoryGroupsPassing = grouped.filter(group => group.candidate_80pct_gate_pass).length;
 
 console.log(JSON.stringify({
@@ -221,6 +281,7 @@ console.log(JSON.stringify({
   multiple_testing_family_size: familySize,
   note: "The 80% candidate gate uses a Bonferroni-adjusted one-sided Wilson lower bound across observed asset/timeframe/model groups. This is a conservative screening aid, not certification: the OOS family must be preregistered and protected, and independent review remains mandatory. This evaluator cannot authorize live execution or turn missing data into a signal.",
   input_file: input,
+  preregistration_manifest_file: manifestPath,
   total_records: rows.length,
   overall,
   by_asset_timeframe_model: grouped,
