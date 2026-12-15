@@ -333,9 +333,14 @@ export class StreamBridge extends DurableObject {
 
     let closed = false;
     let subscriptionAcknowledged = false;
+    let acknowledgementTimer = null;
     const closeBoth = (code = 1000, reason = "Connection closed") => {
       if (closed) return;
       closed = true;
+      if (acknowledgementTimer) {
+        clearTimeout(acknowledgementTimer);
+        acknowledgementTimer = null;
+      }
       try { if (server.readyState < WebSocket.CLOSING) server.close(code, reason); } catch {}
       try { if (upstream.readyState < WebSocket.CLOSING) upstream.close(code, reason); } catch {}
     };
@@ -356,6 +361,10 @@ export class StreamBridge extends DurableObject {
         const ticker = normalizeSymbol(message.ticker);
         if (ticker === symbol && server.readyState === WebSocket.OPEN) {
           subscriptionAcknowledged = true;
+          if (acknowledgementTimer) {
+            clearTimeout(acknowledgementTimer);
+            acknowledgementTimer = null;
+          }
           server.send(JSON.stringify(message));
         }
         return;
@@ -401,6 +410,12 @@ export class StreamBridge extends DurableObject {
     upstream.addEventListener("close", (event) => closeBoth(event.code || 1011, "XGlobal disconnected"));
     server.addEventListener("error", () => closeBoth(1011, "Browser WebSocket error"));
     upstream.addEventListener("error", () => closeBoth(1011, "XGlobal WebSocket error"));
+
+    // Enforce the ACK deadline at the bridge too; clients cannot keep an
+    // unacknowledged upstream subscription alive indefinitely with heartbeats.
+    acknowledgementTimer = setTimeout(() => {
+      closeBoth(4002, "XGlobal subscription ACK timeout");
+    }, 15_000);
 
     // The recovered XGlobal subscription contract: one JSON frame per authorized ticker.
     upstream.send(JSON.stringify({ event: "subscribe", pair: symbol }));
