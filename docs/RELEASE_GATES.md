@@ -28,9 +28,9 @@ This repository is a read-only market monitor. Passing transport checks does not
 
 ## Zero-cost PAPER storage capacity constraint
 
-Cloudflare D1 Workers Free currently includes 100,000 rows written/day, 5 million rows read/day, and 5 GB total storage. Exceeding the daily read/write limits causes D1 queries to fail until the daily reset; this is not a safe assumption for continuous raw-tick ingestion. See the [official D1 pricing limits](https://developers.cloudflare.com/d1/platform/pricing/).
+Cloudflare D1 Workers Free currently includes 100,000 rows written/day, 5 million rows read/day, and 5 GB total storage. Exceeding daily read/write limits causes D1 queries to fail until the daily reset. See the [official D1 pricing limits](https://developers.cloudflare.com/d1/platform/pricing/).
 
-The previous read-only observation saw approximately 2,581 valid ticks per asset over 44 minutes. If that rate persisted across all ten symbols, a row-per-tick design would produce roughly 845,000 tick rows/day before index writes—well above the Free write quota. Therefore, do not provision or connect the current row-per-tick schema as a ten-asset continuous logger. Before storage activation, redesign and validate append-only time-window batches of raw tick payloads (retaining per-event IDs, timestamps, and SHA-256 digests), or prove a separately approved zero-cost capacity plan. The 10-asset probe/soak remains read-only and does not write this ledger.
+The earlier per-tick row design was rejected: the observed rate projected roughly 845,000 rows/day across ten assets. It has now been replaced in the schema by one gzip batch per asset/minute, at most 14,400 batch rows/day for ten continuously observed assets, plus selected event-level entry/exit anchors. This is below the nominal 100,000-row daily write quota, but it does **not** yet prove the 5 GB storage ceiling or the real compressed payload sizes/retention period. The batch packer must be exercised on genuine retained XGlobal captures, and the resulting bytes/day, read/write amplification, and retention/backup plan must be measured before provisioning or binding D1. The ten-asset probe/soak remains read-only and does not write this ledger.
 
 ## Still required before a production release
 
