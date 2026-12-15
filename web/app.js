@@ -106,10 +106,10 @@ function renderCandles() {
   const empty = area.querySelector(".chart-empty");
   const old = area.querySelector("#live-candles");
   if (old) old.remove();
-  const interval = selectedTimeframeMinutes * 60000;
+  const interval = window.TitanCandleTime.intervalMs(selectedTimeframeMinutes);
   const grouped = new Map();
   for (const tick of tickHistory) {
-    const key = Math.floor(tick.time / interval) * interval;
+    const key = window.TitanCandleTime.bucketStart(tick.time, selectedTimeframeMinutes);
     let candle = grouped.get(key);
     if (!candle) {
       // OHLC is derived only from observed, validated closePrice ticks.
@@ -125,13 +125,11 @@ function renderCandles() {
   const now = Date.now();
   // A candle is closed only after its full wall-clock interval has elapsed.
   // The arrival of a later bucket alone is not the closure criterion.
-  const isCandleClosed = candleTime => candleTime + interval <= now;
+  const isCandleClosed = candleTime => window.TitanCandleTime.isClosed(candleTime, selectedTimeframeMinutes, now);
   const closedCount = candles.filter(c => isCandleClosed(c.time)).length;
   // Re-render at the next observed candle's exact close boundary even if the
   // market feed pauses; wall-clock closure must not depend on another tick.
-  const nextCloseAt = candles
-    .filter(c => !isCandleClosed(c.time))
-    .reduce((next, c) => Math.min(next, c.time + interval), Infinity);
+  const nextCloseAt = window.TitanCandleTime.nextCloseAt(candles.map(c => c.time), selectedTimeframeMinutes, now);
   if (Number.isFinite(nextCloseAt)) {
     candleCloseTimer = setTimeout(renderCandles, Math.max(50, nextCloseAt - Date.now() + 10));
   }
@@ -242,6 +240,7 @@ function connectPassiveStream(asset) {
 
   tickCount = 0;
   tickHistory = [];
+  if (candleCloseTimer) { clearTimeout(candleCloseTimer); candleCloseTimer = null; }
   lastAcceptedEventTime = 0;
   lastValidTickAt = 0;
   const oldChart = document.querySelector("#live-candles"); if (oldChart) oldChart.remove();
