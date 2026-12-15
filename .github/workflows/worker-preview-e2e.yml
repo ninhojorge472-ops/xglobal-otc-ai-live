@@ -46,6 +46,7 @@ jobs:
         run: |
           node --input-type=module <<'NODE'
           import fs from "node:fs";
+          import { execFileSync } from "node:child_process";
           import { chromium } from "playwright";
 
           const repo = process.env.GITHUB_REPOSITORY;
@@ -79,19 +80,30 @@ jobs:
                   const row = (data.rows || [])
                     .filter(x => x.status || x.deployment_urls?.[0])
                     .sort((a, b) => String(b.modified_at || "").localeCompare(String(a.modified_at || "")))[0];
-                  // Never test a Preview from an earlier PR commit. Cloudflare may
-                  // still be publishing the current commit while an older Preview
-                  // remains visible in the PR comment payload.
-                  const exactCommit = String(row?.commit_hash || "").toLowerCase() === String(headSha).toLowerCase();
-                  if (exactCommit && row?.status === "Deployed" && row.deployment_urls?.[0]) {
-                    console.log(JSON.stringify({ stage: "CLOUDFLARE_PREVIEW", worker_commit: row.commit_hash, expected_commit: headSha }));
+                  // Cloudflare creates a new Worker Preview only when Worker inputs change.
+                  // A later frontend/workflow-only commit can safely reuse the latest
+                  // Preview if no Worker source/config changed since its deployed commit.
+                  const workerCommit = String(row?.commit_hash || "");
+                  let workerSourceMatches = false;
+                  if (workerCommit && /^[0-9a-f]{40}$/i.test(workerCommit)) {
+                    try {
+                      execFileSync("git", ["fetch", "--no-tags", "origin", workerCommit], { stdio: "ignore" });
+                      execFileSync("git", ["merge-base", "--is-ancestor", workerCommit, headSha], { stdio: "ignore" });
+                      execFileSync("git", ["diff", "--quiet", workerCommit, headSha, "--", "backend/cloudflare/src", "backend/cloudflare/wrangler.toml"], { stdio: "ignore" });
+                      workerSourceMatches = true;
+                    } catch {
+                      workerSourceMatches = false;
+                    }
+                  }
+                  if (workerSourceMatches && row?.status === "Deployed" && row.deployment_urls?.[0]) {
+                    console.log(JSON.stringify({ stage: "CLOUDFLARE_PREVIEW", worker_commit: workerCommit, expected_pr_commit: headSha, worker_source_unchanged_since_preview: true }));
                     return row.deployment_urls[0].replace(/\/$/, "");
                   }
-                  if (exactCommit && row?.status === "Failed") {
-                    throw new Error(`Latest Cloudflare Preview build failed for this exact PR commit ${headSha}.`);
+                  if (workerSourceMatches && row?.status === "Failed") {
+                    throw new Error(`Latest Cloudflare Preview build failed for Worker source in PR commit ${headSha}.`);
                   }
                 } catch (error) {
-                  if (String(error?.message || error).startsWith("Latest Cloudflare Preview build failed for this exact PR commit")) {
+                  if (String(error?.message || error).startsWith("Latest Cloudflare Preview build failed for Worker source in PR commit")) {
                     throw error;
                   }
                 }
