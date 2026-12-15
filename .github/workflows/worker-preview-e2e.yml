@@ -237,7 +237,7 @@ jobs:
             await page.waitForFunction(() => {
               const select = document.querySelector("#asset-select");
               return select && !select.disabled && select.options.length > 0;
-            }, { timeout: 30000 });
+            }, null, { timeout: 30000 });
             await page.waitForTimeout(30000);
             for (const timeframe of ["1", "5", "15", "30", "60"]) {
               const button = page.locator(`[data-timeframe="${timeframe}"]`);
@@ -253,7 +253,7 @@ jobs:
               const states = Array.from(document.querySelectorAll("#live-candles [data-candle-state]"))
                 .map(node => node.getAttribute("data-candle-state"));
               return states.includes("CLOSED") && states.includes("FORMING");
-            }, { timeout: 90000 });
+            }, null, { timeout: 90000 });
             const closedM1Observed = true;
 
             // Verify asset switching discards the prior chart and accepts only the new asset.
