@@ -158,7 +158,9 @@ function settle(signal, ticks) {
     entry_tick_time_ms: entry.observed_at_ms,
     exit_tick_time_ms: exit.observed_at_ms,
     entry_source_event_id: entry.source_event_id,
+    entry_payload_sha256: entry.payload_sha256,
     exit_source_event_id: exit.source_event_id,
+    exit_payload_sha256: exit.payload_sha256,
     payout: signal.payout,
     outcome
   };
