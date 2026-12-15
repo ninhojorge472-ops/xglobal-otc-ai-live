@@ -56,3 +56,21 @@ test("overlapping or unresolved OOS observations in one hypothesis are rejected"
     /Overlapping or unresolved observations/
   );
 });
+
+test("Brier score and skill use a fixed pre-OOS reference probability", async () => {
+  const { brierScore, brierSkillScore } = await import("../scripts/statistics.mjs");
+  const outcomes = [1, 0, 1, 1];
+  const model = brierScore([0.8, 0.2, 0.7, 0.6], outcomes);
+  const baseline = brierScore([0.5, 0.5, 0.5, 0.5], outcomes);
+  assert.ok(model < baseline);
+  assert.ok(brierSkillScore(model, baseline) > 0);
+  assert.equal(brierSkillScore(0.2, 0), null);
+});
+
+test("Brier metrics reject invalid probabilities, labels, and mismatched arrays", async () => {
+  const { brierScore } = await import("../scripts/statistics.mjs");
+  assert.throws(() => brierScore([], []), RangeError);
+  assert.throws(() => brierScore([0.5], []), RangeError);
+  assert.throws(() => brierScore([1.1], [1]), RangeError);
+  assert.throws(() => brierScore([0.5], [2]), RangeError);
+});
