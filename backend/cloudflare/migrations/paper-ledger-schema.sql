@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS paper_source_ticks (
   observed_at_ms INTEGER NOT NULL CHECK (observed_at_ms > 0),
   received_at_ms INTEGER NOT NULL CHECK (received_at_ms > 0),
   price REAL NOT NULL CHECK (price > 0),
+  raw_payload TEXT NOT NULL CHECK (length(raw_payload) > 0),
   source TEXT NOT NULL CHECK (source = 'XGLOBAL_ONLY'),
   synthetic INTEGER NOT NULL DEFAULT 0 CHECK (synthetic = 0),
   payload_sha256 TEXT NOT NULL CHECK (
