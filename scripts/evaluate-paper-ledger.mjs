@@ -282,7 +282,7 @@ console.log(JSON.stringify({
   preregistration_id: manifest.preregistration_id,
   preregistration_manifest_sha256: manifestSha256,
   unobserved_preregistered_hypotheses: familySize - groups.size,
-  note: "The 80% candidate gate uses a Bonferroni-adjusted one-sided Wilson lower bound across observed asset/timeframe/model groups. This is a conservative screening aid, not certification: the OOS family must be preregistered and protected, and independent review remains mandatory. This evaluator cannot authorize live execution or turn missing data into a signal.",
+  note: "The 80% candidate gate uses a Bonferroni-adjusted one-sided Wilson lower bound across the complete locked preregistered asset/timeframe/model hypothesis family. This is a conservative screening aid, not certification: the OOS family must be preregistered and protected, and independent review remains mandatory. This evaluator cannot authorize live execution or turn missing data into a signal.",
   input_file: input,
   preregistration_manifest_file: manifestPath,
   total_records: rows.length,
