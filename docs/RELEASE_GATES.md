@@ -81,3 +81,16 @@ The following four read-only workflows completed successfully on this exact PR H
 These results refresh transport, bridge, authorized-symbol, and Preview/browser evidence for the exact current HEAD. They do not close the separate elapsed-duration M1/M5/M15/M30/H1 candle-boundary gate, do not create durable PAPER storage, and do not establish predictive performance or production readiness. The 60-minute soak evidence remains run 49609281168 on its earlier commit; it is not represented as a new soak on this HEAD. No historical archive or workflow artifact was available in the latest run, so no historical evaluation is claimed.
 
 The PR remains Draft and unmerged. The production release audit remains fail-closed by design.
+
+
+## Verification refresh — HEAD 7e479eeec8ae08a4076b441bf8674d011c2570f1 (15 Dec 2026)
+
+Read-only GitHub Actions results for this exact branch HEAD:
+
+- Backend/bridge validation: [run 49655506728](https://github.com/ninhojorge472-ops/xglobal-otc-ai-live/actions/runs/49655506728) — completed successfully. This workflow includes Wrangler dry-run, JavaScript syntax checks, M1/M5/M15/M30/H1 deterministic candle-boundary tests, statistical primitive tests, static fail-closed release audit, and isolated SQLite schema validation.
+- Direct XGlobal WebSocket diagnostic: [run 49655510616](https://github.com/ninhojorge472-ops/xglobal-otc-ai-live/actions/runs/49655510616) — completed successfully.
+- Authorized ten-symbol universe probe: [run 49655510622](https://github.com/ninhojorge472-ops/xglobal-otc-ai-live/actions/runs/49655510622) — completed successfully.
+- XGlobal bridge validation on the PR event: [run 49655510690](https://github.com/ninhojorge472-ops/xglobal-otc-ai-live/actions/runs/49655510690) — completed successfully.
+- Preview Worker/browser E2E: [run 49655510762](https://github.com/ninhojorge472-ops/xglobal-otc-ai-live/actions/runs/49655510762) — still in progress at the time of this update; not counted as passed.
+
+These checks are code, feed-transport, and Preview validation only. The 60-minute soak remains the previously completed run 49609281168 on an earlier commit. The 24h+ observation is WAIVED, not passed. M1/M5/M15/M30/H1 unit tests do not replace elapsed-duration candle-boundary validation. The PAPER schema is not a provisioned or connected database; there are no verified OOS PAPER settlements, no accessible original historical archive, and no independent predictive certification. The static release audit intentionally keeps production_release_ready=false. PR #4 remains Draft and unmerged.
