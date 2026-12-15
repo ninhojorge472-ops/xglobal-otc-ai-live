@@ -110,9 +110,11 @@ jobs:
 
           const health = await request("/health", false);
           if (!health.response.ok) throw new Error("/health failed");
-          if (health.body?.upstream !== "XGLOBAL_ONLY" || health.body?.paper_only !== true ||
-              health.body?.shadow_only !== true || health.body?.real_orders !== 0 ||
-              health.body?.live_execution !== "DISABLED") {
+          if (health.body?.upstream !== "XGLOBAL_ONLY" ||
+              health.body?.subscription_protocol !== "IMPLEMENTED_VERIFIED_IN_CI" ||
+              health.body?.market_data !== "SESSION_SCOPED_ACK_AND_FRESH_TICK_REQUIRED" ||
+              health.body?.paper_only !== true || health.body?.shadow_only !== true ||
+              health.body?.real_orders !== 0 || health.body?.live_execution !== "DISABLED") {
             throw new Error("Worker health response violated the paper-only XGlobal governance invariants.");
           }
           for (const path of ["/api/assets", "/api/status", `/api/signal?asset=${encodeURIComponent(symbol)}`]) {
@@ -124,7 +126,8 @@ jobs:
           }
 
           const governanceStatus = await request("/api/status");
-          if (governanceStatus.body?.models?.state !== "NOT_CERTIFIED" ||
+          if (governanceStatus.body?.connector?.state !== "IMPLEMENTED_VERIFIED_IN_CI_SESSION_SCOPED" ||
+              governanceStatus.body?.models?.state !== "NOT_CERTIFIED" ||
               governanceStatus.body?.paper_only !== true ||
               governanceStatus.body?.shadow_only !== true ||
               governanceStatus.body?.real_orders !== 0 ||
