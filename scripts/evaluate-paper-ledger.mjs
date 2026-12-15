@@ -311,7 +311,7 @@ console.log(JSON.stringify({
   preregistration_id: manifest.preregistration_id,
   preregistration_manifest_sha256: manifestSha256,
   unobserved_preregistered_hypotheses: familySize - groups.size,
-  note: "No fixed 80% accuracy threshold is imposed. Baseline probabilities are locked per hypothesis before OOS; Brier skill compares against that fixed reference. The positive-EV screen is exploratory, not certification. Bonferroni-adjusted Wilson bounds are descriptive multiple-testing controls; temporal dependence still requires block/regime analysis and independent review. This evaluator cannot authorize live execution or turn missing data into a signal.",
+  note: "Minimum acceptable accuracy is 80%: candidate screening requires observed decisive accuracy >= 0.80 and a Bonferroni-adjusted one-sided Wilson lower bound >= 0.80, as well as positive payout-adjusted EV and Brier skill. This is exploratory screening, not certification. Baseline probabilities are locked per hypothesis before OOS; temporal dependence still requires block/regime analysis and independent review. This evaluator cannot authorize live execution or turn missing data into a signal.",
   input_file: input,
   preregistration_manifest_file: manifestPath,
   total_records: rows.length,
