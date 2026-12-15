@@ -413,8 +413,8 @@ jobs:
             }
 
             // Verify the fail-closed ACK deadline with heartbeats and a wrong-symbol ACK.
-            // browser transport. It emits heartbeats but never emits a subscription
-            // ACK or market ticks, so this is a protocol test, not synthetic market data.
+            // browser transport. It emits heartbeats and a wrong-symbol ACK, but no
+            // matching ACK or market ticks; these are protocol frames, not market data.
             const ackTimeoutPage = await browser.newPage();
             await ackTimeoutPage.addInitScript(() => {
               window.__ackTimeoutCloseCodes = [];
