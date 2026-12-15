@@ -41,6 +41,7 @@ jobs:
         run: |
           node --check scripts/evaluate-paper-ledger.mjs
           node --check scripts/statistics.mjs
+          node --check scripts/replay-paper-ledger.mjs
       - name: Test statistical confidence and multiple-testing primitives
         run: node --test tests/statistics.test.mjs
       - name: Validate isolated PAPER SQLite/D1 schema without market fixtures
