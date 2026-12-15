@@ -190,7 +190,13 @@ jobs:
                     console.log(JSON.stringify({ stage: "CLOUDFLARE_PREVIEW", worker_commit: workerCommit, expected_pr_commit: headSha, worker_source_unchanged_since_preview: true }));
                     return row.deployment_urls[0].replace(/\/$/, "");
                   }
-                  if (workerSourceMatches && row?.status === "Building" && !lastGoodPreviewChecked) {
+                  // A docs/statistics-only commit may not create a new Cloudflare
+                  // comment row at all. In that case, try the last successful Preview;
+                  // findLastGoodPreview independently proves exact Worker source/config
+                  // parity and ancestry before allowing reuse.
+                  const previewPendingOrAbsent = !row || row.status === "Building" ||
+                    (!row.status && !row.deployment_urls?.[0]);
+                  if (previewPendingOrAbsent && !lastGoodPreviewChecked) {
                     lastGoodPreviewChecked = true;
                     const previous = await findLastGoodPreview();
                     if (previous) return previous;
