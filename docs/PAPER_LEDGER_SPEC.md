@@ -4,7 +4,11 @@
 
 This is a data contract and offline evaluator only. No database is created, no market event is fabricated, no prediction is emitted, and no order is sent. The operational and historical databases remain untouched.
 
-The implementation is in `scripts/evaluate-paper-ledger.mjs`. It reads an existing JSONL file supplied by an operator; there is currently no connected durable PAPER ledger in this repository.
+The offline evaluator is in `scripts/evaluate-paper-ledger.mjs`, with statistical primitives in `scripts/statistics.mjs`. It reads an existing JSONL file supplied by an operator.
+
+A standalone SQLite/D1-compatible schema draft is in `backend/cloudflare/migrations/paper-ledger-schema.sql`. It defines separate source-tick, preregistration, signal, and audit tables; foreign-key links to observed entry/exit ticks; immutable append-only triggers; and outcome/provenance constraints. A syntax-only validator runs against an in-memory empty SQLite database and inserts no market data.
+
+**Important:** this schema is not bound to the Worker, no D1 database has been provisioned, and no durable ledger is connected. It must be reviewed and applied only to a separately provisioned, access-controlled PAPER database. It must never be pointed at the protected operational or historical databases.
 
 ## Required JSONL record
 
