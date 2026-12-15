@@ -17,7 +17,7 @@ This repository is a read-only market monitor. Passing transport checks does not
 - [x] Drafted an isolated SQLite/D1-compatible PAPER schema with immutable append-only triggers, provenance checks, preregistration records, and foreign keys to observed entry/exit ticks. Schema syntax validation is included in CI; no database is provisioned or connected.
 - [x] Implemented a deterministic replay CLI that consumes only actual XGlobal tick captures and actually issued, preregistered OOS PAPER signals; rejects stale, duplicate, out-of-order, synthetic, unauthorized, or missing entry/expiry observations; emits settled JSONL to stdout only. Syntax validation is in CI; no real replay has been claimed because no eligible files are connected.
 - [x] Signal endpoint remains AGUARDAR / certified=false.
-- [x] PAPER_ONLY, SHADOW_ONLY, zero real orders, and disabled live execution remain enforced.
+- [x] Governance invariants: `PAPER_ONLY=ACTIVE`, `XGLOBAL_ONLY=ACTIVE`, `SHADOW_ONLY=true`, `REAL_ORDERS=0`, `LIVE_EXECUTION=DISABLED`, `EXTERNAL_FALLBACKS_DISABLED=true`, `SYNTHETIC_DATA=PROHIBITED`.
 
 - [x] Database-level OOS non-overlap trigger and schema validator passed in CI on commit `f91abb01e8f2b98409b22d34e8bd000e0f66f7d0`; run 49602253003 completed successfully with 5/5 candle tests, 7/7 statistical tests, Wrangler dry-run, replay/evaluator syntax, and SQLite schema validation including the new trigger.
 
