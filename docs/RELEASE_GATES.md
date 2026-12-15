@@ -10,12 +10,13 @@ This repository is a read-only market monitor. Passing transport checks does not
 - [x] Worker/frontend/helper syntax and Wrangler dry-run passed; candle clock boundary tests passed for M1, M5, M15, M30, and H1 (run 49590254994).
 - [x] Browser E2E workflow contains matching ACK/tick, asset switching, reconnection, mobile overflow, fail-closed ACK timeout, and branch-local candle helper coverage. The newest E2E run is still pending/in progress; do not count it as passed yet.
 - [x] Candle state is based on elapsed wall-clock interval, not merely the arrival of a later bucket; close-boundary logic is isolated and unit-tested for all five supported intervals.
+- [x] In-memory ticks/candles for the selected asset are preserved across transient reconnects; changing the asset clears the prior asset buffer. This remains session-only and is not durable storage.
 - [x] Signal endpoint remains AGUARDAR / certified=false.
 - [x] PAPER_ONLY, SHADOW_ONLY, zero real orders, and disabled live execution remain enforced.
 
 ## Still required before a production release
 
-- [ ] Complete the latest Preview/browser E2E run and resolve any failures. Current newest run: 49590397916.
+- [ ] Complete the latest Preview/browser E2E run and resolve any failures. Current newest run: 49590624656; the Cloudflare Preview row was still marked Building at the last inspection.
 - [ ] Run a sustained read-only feed soak (at least 60 minutes) with reconnect, stale-feed, gap, and per-symbol evidence. A short CI probe is not a soak test.
 - [ ] Validate M1, M5, M15, M30, and H1 candle boundaries over their actual elapsed durations, including sparse ticks, gaps, reconnects, and session boundaries. UI button activation alone is not certification.
 - [ ] Define and implement a durable, append-only PAPER ledger with idempotent event IDs, source timestamps, model/version hashes, asset/timeframe, entry/expiry rules, payout, settlement result, and audit trail. Do not write to protected operational or historical databases.
