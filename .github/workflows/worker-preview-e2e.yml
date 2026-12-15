@@ -74,12 +74,17 @@ jobs:
                   const data = JSON.parse(Buffer.from(marker[1], "base64").toString("utf8"));
                   // Cloudflare creates a new Worker Preview when backend inputs change.
                   // Frontend-only commits reuse the latest deployed Preview for this PR.
+                  // Do not fall back to an older Preview while the newest backend
+                  // deployment is still building; that would test stale Worker code.
                   const row = (data.rows || [])
-                    .filter(x => x.status === "Deployed" && x.deployment_urls?.[0])
+                    .filter(x => x.status || x.deployment_urls?.[0])
                     .sort((a, b) => String(b.modified_at || "").localeCompare(String(a.modified_at || "")))[0];
-                  if (row?.deployment_urls?.[0]) {
+                  if (row?.status === "Deployed" && row.deployment_urls?.[0]) {
                     console.log(JSON.stringify({ stage: "CLOUDFLARE_PREVIEW", worker_commit: row.commit_hash }));
                     return row.deployment_urls[0].replace(/\/$/, "");
+                  }
+                  if (row?.status === "Failed") {
+                    throw new Error(`Latest Cloudflare Preview build failed for commit ${row.commit_hash || "unknown"}.`);
                   }
                 } catch {}
               }
