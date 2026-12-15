@@ -1,5 +1,9 @@
 name: XGlobal direct WebSocket diagnostic (read-only)
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.event.inputs.symbol || github.ref }}
+  cancel-in-progress: true
+
 on:
   pull_request:
     branches: [main]
