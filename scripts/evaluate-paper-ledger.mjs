@@ -175,7 +175,7 @@ function loadLedger(path) {
     const requiredStrings = [
       "event_id", "preregistration_id", "asset", "timeframe", "model_version", "model_hash",
       "evaluation_partition", "data_source", "signal", "outcome",
-      "entry_source_event_id", "exit_source_event_id"
+      "entry_source_event_id", "entry_payload_sha256", "exit_source_event_id", "exit_payload_sha256"
     ];
     for (const key of requiredStrings) {
       if (typeof row[key] !== "string" || !row[key].trim()) fail(`Line ${line}: missing ${key}`);
@@ -190,6 +190,10 @@ function loadLedger(path) {
       fail(`Line ${line}: only observed, non-synthetic XGlobal data is accepted`);
     }
     if (!/^[a-f0-9]{64}$/i.test(row.model_hash)) fail(`Line ${line}: model_hash must be a full SHA-256 hex digest`);
+    if (!/^[a-f0-9]{64}$/i.test(row.entry_payload_sha256) ||
+        !/^[a-f0-9]{64}$/i.test(row.exit_payload_sha256)) {
+      fail(`Line ${line}: source tick payload digests must be full SHA-256 hex values`);
+    }
     if (!["COMPRA", "VENDA"].includes(row.signal)) fail(`Line ${line}: only settled directional PAPER signals are eligible`);
     if (!["WIN", "LOSS", "TIE"].includes(row.outcome)) fail(`Line ${line}: invalid outcome`);
     if (!Number.isFinite(row.predicted_probability) ||
