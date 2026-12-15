@@ -65,11 +65,11 @@ node scripts/evaluate-paper-ledger.mjs /path/to/actual-oos-ledger.jsonl /path/to
 
 ## Non-negotiable interpretation
 
-- A Bonferroni-adjusted per-group gate is still exploratory only; the script does not certify a model.
+- The candidate screen requires at least 80% observed decisive accuracy and a Bonferroni-adjusted one-sided Wilson lower bound of at least 80%, plus positive payout-adjusted EV and Brier skill. This remains exploratory only; the script does not certify a model.
 - Bonferroni family-wise adjustment uses the complete preregistered family size, including hypotheses with no observed rows. This does not replace preregistration, protection of an untouched OOS family, or independent statistical review; data-dependent group definitions and repeated peeking can still invalidate inference.
 - OOS signals within one hypothesis family must be sequential and non-overlapping at settlement; this reduces dependence but does not prove statistical independence. An untouched OOS partition must be preregistered and protected from tuning.
 - Missing records, stale ticks, duplicate event IDs, invalid timestamps, synthetic rows, non-XGlobal rows, and price/outcome inconsistencies are rejected.
-- A successful report does not prove future profitability and does not authorize live execution.
+- The 80% minimum is a strict screening floor, not a promised result or certification. A successful report does not prove future profitability and does not authorize live execution.
 - Keep `NOT_CERTIFIED`, `PAPER_ONLY`, `SHADOW_ONLY`, zero real orders, and disabled live execution until independent certification and explicit approval.
 
 
