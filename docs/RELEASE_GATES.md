@@ -35,6 +35,13 @@ This repository is a read-only market monitor. Passing transport checks does not
 - External data fallbacks, synthetic market data, paid services, or changes to protected databases.
 - Merging the draft PR or changing the production deployment.
 
-## Latest verified evidence (15 Dec 2026)\n\n- The 10-symbol probe, syntax/Wrangler/time tests, and Preview browser E2E are all green on the latest branch HEAD.\n- The 60-minute soak is a separate, older-commit observation and has not yet produced a final result.\n- These checks establish transport and UI behavior only; they do not establish prediction accuracy, durable auditability, profitability, or permission to trade.\n\n## Current interpretation
+## Latest verified evidence (15 Dec 2026)
+
+- Direct 10-symbol probe, syntax/Wrangler/time tests, and browser Preview E2E passed on Worker source commit `d6fa9109833c6ea425d3bc00143eeb98e2494261`; later commits in this branch add statistical tooling, schema draft, tests, and documentation without changing the Worker.
+- Statistical primitive tests passed 5/5 and the isolated PAPER SQLite schema parsed successfully with no market data inserted; CI run `49596776617`.
+- The 60-minute soak run `49591281853` was still in progress at the last check; no final soak result is claimed.
+- These checks establish transport, UI, statistical primitive, and schema syntax behavior only; they do not establish predictive accuracy, durable auditability, profitability, or permission to trade.
+
+## Current interpretation
 
 A successful connection proves that the public feed can be reached and that a matching subscription ACK and fresh tick were observed during that probe. It does not prove continuous availability, complete candle history, predictive edge, profitability, or permission to trade.
