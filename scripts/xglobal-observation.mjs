@@ -1,0 +1,188 @@
+#!/usr/bin/env node
+// Shared read-only XGlobal observation worker used by the 25-hour segmented soak.
+// Each invocation is bounded to one GitHub-hosted runner job.
+import dns from "node:dns/promises";
+
+const symbols = [
+  "ADAUSDT.OTC", "BTCUSDT.OTC", "ETHUSDT.OTC", "SOLUSDT.OTC",
+  "XRPUSDT.OTC", "EURUSD.OTC", "GBPUSD.OTC", "EURGBP.OTC",
+  "USDJPY.OTC", "GOOGLUSDT.OTC"
+];
+const durationMs = Number(process.env.SOAK_MINUTES) * 60_000;
+const segment = Number(process.env.SOAK_SEGMENT || 0);
+const deadline = Date.now() + durationMs;
+const wsUrl = "wss://symbol-ws.mybrokerdev.com/ws?slot=mybroker-8";
+const records = await dns.lookup("symbol-ws.mybrokerdev.com", { all: true });
+if (!records.length) throw new Error("XGLOBAL_WSS_DNS_EMPTY");
+
+const states = symbols.map(symbol => ({
+  symbol, opens: 0, acknowledgements: 0, validTicks: 0,
+  reconnects: 0, stalePeriods: 0, marketGaps: 0,
+  lastTickAt: 0, lastEventTime: 0, maxTickGapMs: 0,
+  openedAt: 0, acknowledgedAt: 0, socket: null,
+  ackTimer: null, reconnectTimer: null, watchdog: null,
+  lastMessageAt: 0, stopped: false
+}));
+
+function connect(state) {
+  if (state.stopped || Date.now() >= deadline) return;
+  const ws = new WebSocket(wsUrl);
+  state.socket = ws;
+  state.opens += 1;
+  state.openedAt = Date.now();
+  state.acknowledgedAt = 0;
+  state.lastMessageAt = state.openedAt;
+  let acknowledgedThisConnection = false;
+
+  ws.addEventListener("open", () => {
+    if (state.socket !== ws || state.stopped) return;
+    try {
+      ws.send(JSON.stringify({ event: "subscribe", pair: state.symbol }));
+    } catch {
+      ws.close(4003, "Subscription send failed");
+      return;
+    }
+    state.ackTimer = setTimeout(() => {
+      if (!acknowledgedThisConnection && ws.readyState === WebSocket.OPEN) {
+        ws.close(4002, "Subscription ACK timeout");
+      }
+    }, 15_000);
+  });
+
+  ws.addEventListener("message", event => {
+    if (state.socket !== ws || state.stopped) return;
+    state.lastMessageAt = Date.now();
+    let message;
+    try { message = JSON.parse(String(event.data)); } catch { return; }
+
+    if (message?.event === "ping") {
+      if (ws.readyState === WebSocket.OPEN) {
+        try { ws.send(JSON.stringify({ event: "pong" })); } catch {}
+      }
+      return;
+    }
+
+    if (message?.type === "subscribed" &&
+        String(message.ticker || "").trim().toUpperCase() === state.symbol) {
+      if (!acknowledgedThisConnection) {
+        acknowledgedThisConnection = true;
+        state.acknowledgements += 1;
+        state.acknowledgedAt = Date.now();
+        if (state.ackTimer) clearTimeout(state.ackTimer);
+        state.ackTimer = null;
+      }
+      return;
+    }
+
+    if (message?.event !== "symbol.price.update" || !message.payload ||
+        !acknowledgedThisConnection ||
+        String(message.payload.pair || "").trim().toUpperCase() !== state.symbol) return;
+
+    const price = Number(message.payload.closePrice);
+    const timestamp = Number(message.payload.time);
+    const now = Date.now();
+    const age = now - timestamp;
+    if (!Number.isFinite(price) || price <= 0 ||
+        !Number.isFinite(timestamp) || timestamp < 1e12 ||
+        age < -120_000 || age > 25_000 ||
+        timestamp < state.lastEventTime) return;
+
+    if (state.lastTickAt) {
+      const gap = now - state.lastTickAt;
+      state.maxTickGapMs = Math.max(state.maxTickGapMs, gap);
+      if (gap > 45_000) state.marketGaps += 1;
+    }
+    state.lastEventTime = timestamp;
+    state.lastTickAt = now;
+    state.validTicks += 1;
+  });
+
+  ws.addEventListener("error", () => {});
+  ws.addEventListener("close", () => {
+    if (state.socket !== ws) return;
+    state.socket = null;
+    if (state.ackTimer) clearTimeout(state.ackTimer);
+    state.ackTimer = null;
+    if (state.stopped || Date.now() >= deadline) return;
+    state.reconnects += 1;
+    const delay = Math.min(30_000, 1500 * (2 ** Math.min(8, state.reconnects - 1)));
+    state.reconnectTimer = setTimeout(() => connect(state), delay);
+  });
+}
+
+for (const state of states) connect(state);
+
+const watchdog = setInterval(() => {
+  const now = Date.now();
+  for (const state of states) {
+    const ws = state.socket;
+    if (!ws || ws.readyState !== WebSocket.OPEN) continue;
+    if (now - state.lastMessageAt > 45_000) {
+      ws.close(4000, "Upstream heartbeat timeout");
+      continue;
+    }
+    const marketBaseline = Math.max(state.lastTickAt, state.acknowledgedAt);
+    if (state.acknowledgedAt && now - marketBaseline > 45_000) {
+      state.stalePeriods += 1;
+      ws.close(4004, "No fresh market tick for 45 seconds");
+    }
+  }
+}, 5_000);
+
+const reportTimer = setInterval(() => {
+  console.log(JSON.stringify({
+    stage: "SOAK_HEARTBEAT",
+    segment,
+    elapsed_minutes: Math.floor((Date.now() - (deadline - durationMs)) / 60_000),
+    assets: states.map(s => ({
+      symbol: s.symbol, opens: s.opens, acknowledgements: s.acknowledgements,
+      valid_ticks: s.validTicks, reconnects: s.reconnects,
+      stale_periods: s.stalePeriods, market_gaps: s.marketGaps,
+      max_tick_gap_ms: s.maxTickGapMs
+    }))
+  }));
+}, 60_000);
+
+await new Promise(resolve => setTimeout(resolve, durationMs));
+clearInterval(watchdog);
+clearInterval(reportTimer);
+for (const state of states) {
+  state.stopped = true;
+  if (state.ackTimer) clearTimeout(state.ackTimer);
+  if (state.reconnectTimer) clearTimeout(state.reconnectTimer);
+  try { state.socket?.close(1000, "Read-only soak completed"); } catch {}
+}
+await new Promise(resolve => setTimeout(resolve, 1500));
+
+const summary = {
+  stage: "READ_ONLY_SOAK_FINAL",
+  segment,
+  duration_minutes: Number(process.env.SOAK_MINUTES),
+  dns_addresses: records.map(x => x.address),
+  governance: {
+    paper_only: process.env.PAPER_ONLY,
+    xglobal_only: process.env.XGLOBAL_ONLY,
+    shadow_only: process.env.SHADOW_ONLY,
+    real_orders: Number(process.env.REAL_ORDERS),
+    live_execution: process.env.LIVE_EXECUTION,
+    external_fallbacks_disabled: process.env.EXTERNAL_FALLBACKS_DISABLED,
+    synthetic_data: process.env.SYNTHETIC_DATA
+  },
+  assets: states.map(s => ({
+    symbol: s.symbol, opens: s.opens, acknowledgements: s.acknowledgements,
+    valid_ticks: s.validTicks, reconnects: s.reconnects,
+    stale_periods: s.stalePeriods, market_gaps: s.marketGaps,
+    max_tick_gap_ms: s.maxTickGapMs,
+    first_tick_observed: s.validTicks > 0
+  }))
+};
+console.log(JSON.stringify(summary, null, 2));
+if (states.some(s => s.acknowledgements === 0 || s.validTicks === 0)) {
+  throw new Error("SOAK_INCOMPLETE: at least one authorized symbol had no matching ACK or fresh tick during the observation.");
+}
+if (summary.governance.real_orders !== 0 ||
+    summary.governance.live_execution !== "DISABLED" ||
+    summary.governance.synthetic_data !== "PROHIBITED") {
+  throw new Error("SOAK_GOVERNANCE_INVARIANT_FAILED");
+}
+console.log("SOAK_OBSERVATION_COMPLETED: feed availability and gaps are reported, not interpreted as predictive performance.");
