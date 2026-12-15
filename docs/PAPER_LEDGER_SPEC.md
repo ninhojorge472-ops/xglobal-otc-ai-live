@@ -41,6 +41,8 @@ node scripts/evaluate-paper-ledger.mjs /path/to/actual-oos-ledger.jsonl 100
 - Brier score and 10-bin expected calibration error.
 - Realized net return per decisive PAPER trade, using each record's payout.
 - Mean predicted expected value: `p × payout − (1 − p)`.
+- Ten calibration bins with sample count, mean predicted probability, and observed win rate.
+- Maximum cumulative drawdown in stake units and maximum consecutive losses.
 - Per-asset, timeframe, model-version, and model-hash breakdown.
 
 ## Non-negotiable interpretation
