@@ -5,7 +5,7 @@
  */
 import fs from "node:fs";
 import { createHash } from "node:crypto";
-import { assertSequentialSettlements, inverseNormalCdf, wilsonLowerBound } from "./statistics.mjs";
+import { assertSequentialSettlements, brierScore, brierSkillScore, inverseNormalCdf, wilsonLowerBound } from "./statistics.mjs";
 
 const ALLOWED_ASSETS = new Set([
   "ADAUSDT.OTC", "BTCUSDT.OTC", "ETHUSDT.OTC", "SOLUSDT.OTC",
@@ -39,19 +39,21 @@ function summarize(rows, minSample, familySize = 1) {
   if (!decisive) {
     return {
       records: rows.length, wins, losses, ties, decisive,
-      accuracy: null, wilson_95_lower: null, bonferroni_wilson_lower: null, brier: null,
+      accuracy: null, wilson_95_lower: null, bonferroni_wilson_lower: null,
+      brier: null, baseline_brier: null, brier_skill_score: null,
       ece_10_bins: null, realized_roi_per_decisive_trade: null,
       mean_predicted_ev: null, min_sample: minSample, multiple_testing_family_size: familySize,
-      candidate_80pct_gate_pass: false
+      candidate_positive_ev_screen: false
     };
   }
 
   const decisiveRows = rows.filter(row => row.outcome !== "TIE");
   const accuracy = wins / decisive;
-  const brier = decisiveRows.reduce((sum, row) => {
-    const actual = row.outcome === "WIN" ? 1 : 0;
-    return sum + (row.predicted_probability - actual) ** 2;
-  }, 0) / decisive;
+  const actuals = decisiveRows.map(row => row.outcome === "WIN" ? 1 : 0);
+  const brier = brierScore(decisiveRows.map(row => row.predicted_probability), actuals);
+  // Reference probabilities are locked in the preregistration before OOS.
+  const baselineBrier = brierScore(decisiveRows.map(row => row.baseline_probability), actuals);
+  const brierSkill = brierSkillScore(brier, baselineBrier);
 
   const bins = Array.from({ length: 10 }, () => ({ n: 0, p: 0, y: 0 }));
   for (const row of decisiveRows) {
@@ -96,7 +98,8 @@ function summarize(rows, minSample, familySize = 1) {
   const adjustedAlpha = ALPHA_FAMILY / familySize;
   const adjustedZ = inverseNormalCdf(1 - adjustedAlpha);
   const adjustedLower = wilsonLowerBound(wins, decisive, adjustedZ);
-  const pass = decisive >= minSample && adjustedLower >= 0.80 && roi > 0 && predictedEv > 0;
+  // Exploratory screen only: no fixed 80% hit-rate threshold and no auto-certification.
+  const positiveEvScreen = decisive >= minSample && roi > 0 && predictedEv > 0 && brierSkill > 0;
 
   return {
     records: rows.length, wins, losses, ties, decisive,
@@ -105,6 +108,8 @@ function summarize(rows, minSample, familySize = 1) {
     bonferroni_wilson_lower: adjustedLower,
     multiple_testing_family_size: familySize,
     brier,
+    baseline_brier: baselineBrier,
+    brier_skill_score: brierSkill,
     ece_10_bins: ece,
     calibration_bins: calibrationBins,
     realized_roi_per_decisive_trade: roi,
@@ -112,7 +117,7 @@ function summarize(rows, minSample, familySize = 1) {
     max_consecutive_losses: maxLosingStreak,
     mean_predicted_ev: predictedEv,
     min_sample: minSample,
-    candidate_80pct_gate_pass: pass
+    candidate_positive_ev_screen: positiveEvScreen
   };
 }
 
@@ -142,20 +147,24 @@ function loadPreregistration(path) {
     fail("Preregistration manifest must enumerate the complete hypothesis family");
   }
   const family = new Set();
+  const baselineByHypothesis = new Map();
   for (const [index, item] of manifest.hypotheses.entries()) {
     if (!ALLOWED_ASSETS.has(item.asset) || !ALLOWED_TIMEFRAMES.has(item.timeframe) ||
         typeof item.model_version !== "string" || !item.model_version.trim() ||
-        typeof item.model_hash !== "string" || !/^[a-f0-9]{64}$/i.test(item.model_hash)) {
+        typeof item.model_hash !== "string" || !/^[a-f0-9]{64}$/i.test(item.model_hash) ||
+        !Number.isFinite(item.baseline_probability) || item.baseline_probability <= 0 || item.baseline_probability >= 1) {
       fail(`Preregistration hypothesis ${index + 1} has invalid asset/timeframe/model identity`);
     }
     const key = hypothesisKey(item);
     if (family.has(key)) fail(`Preregistration manifest contains duplicate hypothesis ${key}`);
     family.add(key);
+    baselineByHypothesis.set(key, item.baseline_probability);
   }
   const raw = fs.readFileSync(path);
   return {
     manifest,
     family,
+    baselineByHypothesis,
     sha256: createHash("sha256").update(raw).digest("hex")
   };
 }
@@ -245,7 +254,7 @@ if (!fs.existsSync(manifestPath)) fail(`Preregistration manifest not found: ${ma
 const minSample = process.argv[4] === undefined ? DEFAULT_MIN_SAMPLE : Number(process.argv[4]);
 if (!Number.isSafeInteger(minSample) || minSample < 1) fail("minimum-decisive-sample must be a positive integer");
 
-const { manifest, family, sha256: manifestSha256 } = loadPreregistration(manifestPath);
+const { manifest, family, baselineByHypothesis, sha256: manifestSha256 } = loadPreregistration(manifestPath);
 const rows = loadLedger(input);
 if (!rows.length) fail("Ledger contains no settled OOS rows");
 for (const [index, row] of rows.entries()) {
@@ -256,9 +265,11 @@ for (const [index, row] of rows.entries()) {
       row.settled_time_ms > manifest.oos_end_ms) {
     fail(`Line ${index + 1}: row falls outside preregistered OOS window`);
   }
-  if (!family.has(hypothesisKey(row))) {
+  const key = hypothesisKey(row);
+  if (!family.has(key)) {
     fail(`Line ${index + 1}: row hypothesis is not in the preregistered family`);
   }
+  row.baseline_probability = baselineByHypothesis.get(key);
 }
 
 try {
@@ -279,20 +290,20 @@ const grouped = Array.from(groups.entries()).map(([key, groupRows]) => ({
   ...summarize(groupRows, minSample, familySize)
 }));
 const overall = summarize(rows, minSample, familySize);
-const exploratoryGroupsPassing = grouped.filter(group => group.candidate_80pct_gate_pass).length;
+const exploratoryGroupsPassing = grouped.filter(group => group.candidate_positive_ev_screen).length;
 
 console.log(JSON.stringify({
   report: "TITAN_PAPER_OOS_EVALUATION",
   certification_status: "NOT_CERTIFIED",
   independent_review_required: true,
-  candidate_groups_meeting_bonferroni_adjusted_gate: exploratoryGroupsPassing,
+  candidate_groups_meeting_positive_ev_screen: exploratoryGroupsPassing,
   certification_eligible: false,
   multiple_testing_adjustment: "BONFERRONI_ONE_SIDED_WILSON_95_PERCENT",
   multiple_testing_family_size: familySize,
   preregistration_id: manifest.preregistration_id,
   preregistration_manifest_sha256: manifestSha256,
   unobserved_preregistered_hypotheses: familySize - groups.size,
-  note: "The 80% candidate gate uses a Bonferroni-adjusted one-sided Wilson lower bound across the complete locked preregistered asset/timeframe/model hypothesis family. This is a conservative screening aid, not certification: the OOS family must be preregistered and protected, and independent review remains mandatory. This evaluator cannot authorize live execution or turn missing data into a signal.",
+  note: "No fixed 80% accuracy threshold is imposed. Baseline probabilities are locked per hypothesis before OOS; Brier skill compares against that fixed reference. The positive-EV screen is exploratory, not certification. Bonferroni-adjusted Wilson bounds are descriptive multiple-testing controls; temporal dependence still requires block/regime analysis and independent review. This evaluator cannot authorize live execution or turn missing data into a signal.",
   input_file: input,
   preregistration_manifest_file: manifestPath,
   total_records: rows.length,
