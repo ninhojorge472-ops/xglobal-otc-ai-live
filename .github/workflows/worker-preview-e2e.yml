@@ -38,10 +38,10 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       PAGES_URL: https://ninhojorge472-ops.github.io/xglobal-otc-ai-live/
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.pull_request.head.sha }}
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: "22"
       - name: Install browser test runtime

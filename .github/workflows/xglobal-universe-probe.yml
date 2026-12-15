@@ -46,8 +46,8 @@ jobs:
       EXTERNAL_FALLBACKS_DISABLED: "true"
       SYNTHETIC_DATA: PROHIBITED
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: "22"
       - name: Verify DNS, TLS, matching subscription ACK and first fresh tick

@@ -48,9 +48,9 @@ jobs:
       TEST_SYMBOL: ${{ inputs.symbol || 'BTCUSDT.OTC' }}
     steps:
       - name: Checkout development branch
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Setup Node.js 22
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7.2.0
         with:
           node-version: "22"
       - name: DNS, TLS, WebSocket, subscription ACK and first real tick
