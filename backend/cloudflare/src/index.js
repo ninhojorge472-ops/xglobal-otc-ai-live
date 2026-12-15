@@ -113,8 +113,8 @@ export default {
         service: "titan-xglobal-transport-bridge",
         service_state: "READY",
         upstream: "XGLOBAL_ONLY",
-        subscription_protocol: "IMPLEMENTED_NOT_YET_VERIFIED",
-        market_data: "NOT_CLAIMED_UNTIL_ACK_AND_TICKS",
+        subscription_protocol: "IMPLEMENTED_VERIFIED_IN_CI",
+        market_data: "SESSION_SCOPED_ACK_AND_FRESH_TICK_REQUIRED",
         paper_only: true,
         shadow_only: true,
         real_orders: 0,
@@ -256,8 +256,8 @@ export default {
         return json({
           service: "titan-xglobal-transport-bridge",
           connector: {
-            state: "SUBSCRIPTION_IMPLEMENTED_NOT_YET_VERIFIED",
-            detail: "A ponte envia subscribe e filtra ACK/ticks. A conexão só será validada após ACK e atualização de preço recebidos no navegador.",
+            state: "IMPLEMENTED_VERIFIED_IN_CI_SESSION_SCOPED",
+            detail: "A ponte passou pelos probes diretos dos 10 ativos e pelo E2E do Worker/navegador. Cada sessão só exibe cotações ao vivo depois do ACK correspondente e de um tick válido e recente.",
             upstream: "XGLOBAL_ONLY",
             subscription_protocol: "event=subscribe, pair=<AUTHORIZED_SYMBOL>",
             ticks_received: 0,
