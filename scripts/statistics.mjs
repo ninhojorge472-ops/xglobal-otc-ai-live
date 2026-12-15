@@ -79,3 +79,11 @@ export function brierSkillScore(modelBrier, baselineBrier) {
   if (!Number.isFinite(modelBrier) || modelBrier < 0 || !Number.isFinite(baselineBrier) || baselineBrier <= 0) return null;
   return 1 - modelBrier / baselineBrier;
 }
+
+/** Calibration gate uses only the ceiling locked in the preregistration. */
+export function passesCalibrationGate(ece, maxEce) {
+  if (!Number.isFinite(maxEce) || maxEce < 0 || maxEce > 1) {
+    throw new RangeError("maxEce must be preregistered in [0, 1]");
+  }
+  return Number.isFinite(ece) && ece >= 0 && ece <= maxEce;
+}
