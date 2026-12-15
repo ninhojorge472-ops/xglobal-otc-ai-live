@@ -63,6 +63,7 @@ jobs:
             state.socket = ws;
             state.opens += 1;
             state.openedAt = Date.now();
+            state.acknowledgedAt = 0;
             state.lastMessageAt = state.openedAt;
             let acknowledgedThisConnection = false;
 
@@ -153,7 +154,7 @@ jobs:
                 ws.close(4000, "Upstream heartbeat timeout");
                 continue;
               }
-              const marketBaseline = state.lastTickAt || state.acknowledgedAt;
+              const marketBaseline = Math.max(state.lastTickAt, state.acknowledgedAt);
               if (state.acknowledgedAt && now - marketBaseline > 45_000) {
                 state.stalePeriods += 1;
                 ws.close(4004, "No fresh market tick for 45 seconds");
