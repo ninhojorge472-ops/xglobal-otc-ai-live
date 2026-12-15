@@ -59,3 +59,23 @@ export function assertSequentialSettlements(rows, keyForRow) {
   }
   return true;
 }
+
+/** Mean squared probability error for binary outcomes. */
+export function brierScore(probabilities, outcomes) {
+  if (!Array.isArray(probabilities) || !Array.isArray(outcomes) || probabilities.length === 0 || probabilities.length !== outcomes.length) {
+    throw new RangeError("Brier inputs must be non-empty arrays of equal length");
+  }
+  let sum = 0;
+  for (let i = 0; i < probabilities.length; i += 1) {
+    const p = probabilities[i], y = outcomes[i];
+    if (!Number.isFinite(p) || p < 0 || p > 1 || (y !== 0 && y !== 1)) throw new RangeError("Invalid Brier probability or binary outcome");
+    sum += (p - y) ** 2;
+  }
+  return sum / probabilities.length;
+}
+
+/** Skill against a baseline probability locked before the OOS window. */
+export function brierSkillScore(modelBrier, baselineBrier) {
+  if (!Number.isFinite(modelBrier) || modelBrier < 0 || !Number.isFinite(baselineBrier) || baselineBrier <= 0) return null;
+  return 1 - modelBrier / baselineBrier;
+}
