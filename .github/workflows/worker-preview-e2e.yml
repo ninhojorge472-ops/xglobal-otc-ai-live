@@ -343,7 +343,8 @@ jobs:
             // automatic reconnect to receive a second matching ACK and fresh tick.
             const beforeReconnect = await page.evaluate(() => ({
               ackCount: window.__titanStreamEvidence.ackCount,
-              tickCount: window.__titanStreamEvidence.tickCount
+              tickCount: window.__titanStreamEvidence.tickCount,
+              chartTickCount: Number(document.querySelector(".chart-change strong")?.textContent || 0)
             }));
             const opensBeforeReconnect = stream.openCount;
             await page.evaluate(() => {
@@ -367,8 +368,12 @@ jobs:
             }, beforeReconnect, { timeout: 45000 });
             const reconnectEvidence = await page.evaluate(() => ({
               ackCount: window.__titanStreamEvidence.ackCount,
-              tickCount: window.__titanStreamEvidence.tickCount
+              tickCount: window.__titanStreamEvidence.tickCount,
+              chartTickCount: Number(document.querySelector(".chart-change strong")?.textContent || 0)
             }));
+            if (reconnectEvidence.chartTickCount <= beforeReconnect.chartTickCount) {
+              throw new Error("The frontend reset its observed session tick history during a transient reconnect.");
+            }
             if (stream.openCount <= opensBeforeReconnect) {
               throw new Error("The browser did not open a replacement WebSocket after transport interruption.");
             }
