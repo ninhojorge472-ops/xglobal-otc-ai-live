@@ -11,6 +11,8 @@ on:
 permissions:
   contents: read
 
+# Captured ticks are market-data observations only; they do not constitute PAPER signals,
+# settlement labels, model predictions, or independent OOS performance evidence.
 # Share the exact same lock as the 60-minute soak. This workflow queues behind
 # the active 60-minute observation rather than multiplying concurrent sockets.
 concurrency:
