@@ -128,7 +128,7 @@ function loadLedger(path) {
 
     const line = index + 1;
     const requiredStrings = [
-      "event_id", "asset", "timeframe", "model_version", "model_hash",
+      "event_id", "preregistration_id", "asset", "timeframe", "model_version", "model_hash",
       "evaluation_partition", "data_source", "signal", "outcome",
       "entry_source_event_id", "exit_source_event_id"
     ];
