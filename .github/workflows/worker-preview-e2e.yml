@@ -412,7 +412,7 @@ jobs:
               throw new Error(`Frontend browser errors were detected. pageErrors=${JSON.stringify(pageErrors)} consoleErrors=${JSON.stringify(consoleErrors)}`);
             }
 
-            // Verify the fail-closed ACK deadline independently with a controlled
+            // Verify the fail-closed ACK deadline with heartbeats and a wrong-symbol ACK.
             // browser transport. It emits heartbeats but never emits a subscription
             // ACK or market ticks, so this is a protocol test, not synthetic market data.
             const ackTimeoutPage = await browser.newPage();
@@ -432,6 +432,9 @@ jobs:
                       if (this.readyState === 1) {
                         this.dispatchEvent(new MessageEvent("message", {
                           data: JSON.stringify({ event: "ping" })
+                        }));
+                        this.dispatchEvent(new MessageEvent("message", {
+                          data: JSON.stringify({ type: "subscribed", ticker: "BTCUSDT.OTC" })
                         }));
                       }
                     }, 4000);
@@ -485,7 +488,7 @@ jobs:
               connectionTitle: document.querySelector("#connection-title")?.textContent || null
             }));
             if (!ackTimeoutEvidence.closeCodes.includes(4002)) {
-              throw new Error("A stream with heartbeats but no matching ACK was not closed with code 4002.");
+              throw new Error("A stream with heartbeats and a wrong-symbol ACK was not closed with code 4002.");
             }
             console.log(JSON.stringify({ stage: "ACK_TIMEOUT_FAIL_CLOSED", ...ackTimeoutEvidence }));
             await ackTimeoutPage.close();
