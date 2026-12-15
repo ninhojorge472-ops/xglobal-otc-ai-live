@@ -75,3 +75,12 @@ test("Brier metrics reject invalid probabilities, labels, and mismatched arrays"
   assert.throws(() => brierScore([0.5], [2]), RangeError);
 });
 
+
+test("calibration gate uses only the preregistered ECE ceiling", async () => {
+  const { passesCalibrationGate } = await import("../scripts/statistics.mjs");
+  assert.equal(passesCalibrationGate(0.04, 0.05), true);
+  assert.equal(passesCalibrationGate(0.06, 0.05), false);
+  assert.equal(passesCalibrationGate(null, 0.05), false);
+  assert.throws(() => passesCalibrationGate(0.04, null), RangeError);
+  assert.throws(() => passesCalibrationGate(0.04, 1.1), RangeError);
+});
