@@ -426,7 +426,7 @@ jobs:
             const beforeReconnect = await page.evaluate(() => ({
               ackCount: window.__titanStreamEvidence.ackCount,
               tickCount: window.__titanStreamEvidence.tickCount,
-              chartTickCount: Number(document.querySelector(".chart-change strong")?.textContent || 0)
+              chartTickCount: (Number.parseInt(document.querySelector(".chart-change strong")?.textContent || "0", 10) || 0)
             }));
             const opensBeforeReconnect = stream.openCount;
             await page.evaluate(() => {
@@ -451,7 +451,7 @@ jobs:
             const reconnectEvidence = await page.evaluate(() => ({
               ackCount: window.__titanStreamEvidence.ackCount,
               tickCount: window.__titanStreamEvidence.tickCount,
-              chartTickCount: Number(document.querySelector(".chart-change strong")?.textContent || 0)
+              chartTickCount: (Number.parseInt(document.querySelector(".chart-change strong")?.textContent || "0", 10) || 0)
             }));
             if (reconnectEvidence.chartTickCount <= beforeReconnect.chartTickCount) {
               throw new Error("The frontend reset its observed session tick history during a transient reconnect.");
