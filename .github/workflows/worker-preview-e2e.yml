@@ -117,6 +117,41 @@ jobs:
               throw new Error(`${path} did not return the configured GitHub Pages CORS origin`);
             }
           }
+
+          // Negative security checks: wrong origins, unsupported methods and
+          // symbols outside the allowlist must fail closed.
+          const deniedOrigin = await fetch(worker + "/api/status", {
+            headers: { Origin: "https://invalid.example" }
+          });
+          if (deniedOrigin.status !== 403) throw new Error("Worker accepted an untrusted API origin.");
+
+          const deniedSymbol = await request("/api/signal?asset=UNAUTHORIZED.OTC");
+          if (deniedSymbol.response.status !== 400 || deniedSymbol.body?.error !== "UNAUTHORIZED_SYMBOL") {
+            throw new Error("Signal endpoint did not reject a symbol outside the allowlist.");
+          }
+
+          const deniedProbe = await request("/probe?symbol=UNAUTHORIZED.OTC");
+          if (deniedProbe.response.status !== 400 || deniedProbe.body?.error !== "UNAUTHORIZED_SYMBOL") {
+            throw new Error("Probe endpoint did not reject a symbol outside the allowlist.");
+          }
+
+          const deniedMethod = await fetch(worker + "/api/status", {
+            method: "POST",
+            headers: { Origin: origin, "Content-Type": "application/json" },
+            body: "{}"
+          });
+          if (deniedMethod.status !== 405) throw new Error("Worker accepted an unsupported API method.");
+
+          const preflight = await fetch(worker + "/api/status", {
+            method: "OPTIONS",
+            headers: { Origin: origin, "Access-Control-Request-Method": "GET" }
+          });
+          if (preflight.status !== 204 ||
+              preflight.headers.get("access-control-allow-origin") !== origin) {
+            throw new Error("Worker CORS preflight did not return the expected allowlisted origin.");
+          }
+          console.log(JSON.stringify({ stage: "SECURITY_GUARDS", wrong_origin: deniedOrigin.status, unauthorized_signal: deniedSymbol.response.status, unauthorized_probe: deniedProbe.response.status, unsupported_method: deniedMethod.status, cors_preflight: preflight.status }));
+
           // Probe every allowlisted asset through the deployed Preview Worker.
           // Keep requests sequential to avoid creating an artificial burst of upstream
           // subscriptions against the broker's public WebSocket service.
