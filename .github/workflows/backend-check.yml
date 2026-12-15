@@ -6,6 +6,8 @@ on:
       - "web/app.js"
       - "web/index.html"
       - "web/app.css"
+      - "web/candle-time.js"
+      - "tests/**"
       - ".github/workflows/backend-check.yml"
   pull_request:
     paths:
@@ -28,3 +30,7 @@ jobs:
         run: node --check backend/cloudflare/src/index.js
       - name: Check frontend JavaScript syntax
         run: node --check web/app.js
+      - name: Check candle clock helper syntax
+        run: node --check web/candle-time.js
+      - name: Test candle clock boundaries for all supported timeframes
+        run: node --test tests/candle-time.test.cjs
