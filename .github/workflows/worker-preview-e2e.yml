@@ -115,7 +115,9 @@ jobs:
             throw new Error("Worker /probe did not confirm matching ACK and a fresh valid tick.");
           }
 
+          const branchHtml = fs.readFileSync("web/index.html", "utf8");
           const appJs = fs.readFileSync("web/app.js", "utf8");
+          const appCss = fs.readFileSync("web/app.css", "utf8");
           const browser = await chromium.launch({ headless: true });
           try {
             const page = await browser.newPage();
@@ -148,12 +150,20 @@ jobs:
               socket.on("close", () => { stream.closed = true; });
             });
 
-            await page.route("**/app.js", route => route.fulfill({
-              status: 200,
-              contentType: "application/javascript; charset=utf-8",
-              body: `window.TITAN_API_BASE = ${JSON.stringify(worker)};\n${appJs}`
-            }));
-            await page.goto(process.env.PAGES_URL, { waitUntil: "domcontentloaded", timeout: 30000 });
+            await page.route("**/xglobal-otc-ai-live/**", async route => {
+              const pathname = new URL(route.request().url()).pathname;
+              if (pathname.endsWith("/index.html")) {
+                return route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: branchHtml });
+              }
+              if (pathname.endsWith("/app.js")) {
+                return route.fulfill({ status: 200, contentType: "application/javascript; charset=utf-8", body: appJs });
+              }
+              if (pathname.endsWith("/app.css")) {
+                return route.fulfill({ status: 200, contentType: "text/css; charset=utf-8", body: appCss });
+              }
+              return route.continue();
+            });
+            await page.goto(`${process.env.PAGES_URL}index.html?api=${encodeURIComponent(worker)}`, { waitUntil: "domcontentloaded", timeout: 30000 });
             await page.waitForFunction(() => {
               const select = document.querySelector("#asset-select");
               return select && !select.disabled && select.options.length > 0;
@@ -169,7 +179,9 @@ jobs:
               chartEmptyHidden: document.querySelector(".chart-empty")?.hidden === true,
               price: document.querySelector(".chart-price strong")?.textContent || null,
               status: document.querySelector("#connection-title")?.textContent || null,
-              metric: document.querySelector("#connection-metric")?.textContent || null
+              metric: document.querySelector("#connection-metric")?.textContent || null,
+              timeframes: Array.from(document.querySelectorAll("[data-timeframe]")).map(x => x.textContent.trim()),
+              candleStates: Array.from(document.querySelectorAll("#live-candles [data-candle-state]")).map(x => x.getAttribute("data-candle-state"))
             }));
             console.log(JSON.stringify({ stage: "BROWSER_E2E", stream, ui, pageErrors, consoleErrors }));
 
@@ -184,6 +196,12 @@ jobs:
             }
             if (!ui.candleSvg || ui.candleCount < 1 || !ui.chartEmptyHidden || !ui.price || ui.price === "—") {
               throw new Error("Frontend did not render a candle from an accepted live tick.");
+            }
+            if (!["1m", "5m", "15m", "30m", "1h"].every(tf => ui.timeframes.includes(tf))) {
+              throw new Error("Branch frontend is missing one or more required timeframes (M1/M5/M15/M30/H1).");
+            }
+            if (!ui.candleStates.includes("FORMING")) {
+              throw new Error("The current real-tick candle was not marked FORMING.");
             }
             if (pageErrors.length) throw new Error("Frontend page errors were detected.");
           } finally {
