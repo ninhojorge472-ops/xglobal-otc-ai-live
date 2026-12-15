@@ -8,7 +8,7 @@ This repository is a read-only market monitor. Passing transport checks does not
 - [x] Direct XGlobal WebSocket diagnostics: DNS, TLS, matching subscription ACK, and fresh first tick.
 - [x] Latest direct XGlobal probe on HEAD `d6fa9109833c6ea425d3bc00143eeb98e2494261` confirmed matching ACK and fresh first tick for all ten allowlisted symbols (10/10 jobs; run 49593160738).
 - [x] Worker/frontend/helper syntax and Wrangler dry-run passed; all 5 deterministic candle-clock tests passed for M1, M5, M15, M30, and H1 on current HEAD (run 49593160831).
-- [x] Browser E2E workflow contains matching ACK/tick, asset switching, reconnection, mobile overflow, fail-closed ACK timeout, and branch-local candle helper coverage. The newest E2E run is still pending/in progress; do not count it as passed yet.
+- [x] Browser E2E passed on current HEAD: matching ACK/tick, asset switching, reconnect history retention, M1 close boundary, mobile no-overflow, fail-closed ACK timeout, branch-local candle helper, and zero page/console errors (run 49593161137).
 - [x] Candle state is based on elapsed wall-clock interval, not merely the arrival of a later bucket; close-boundary logic is isolated and unit-tested for all five supported intervals.
 - [x] In-memory ticks/candles for the selected asset are preserved across transient reconnects; changing the asset clears the prior asset buffer. This remains session-only and is not durable storage.
 - [x] Added a strict offline evaluator for real, non-synthetic, XGlobal-only OOS PAPER records, including Wilson lower bound, Brier, ECE, realized payout-adjusted return, and per-asset/timeframe/model reporting. It cannot certify and applies no multiple-testing correction. See `docs/PAPER_LEDGER_SPEC.md`.
