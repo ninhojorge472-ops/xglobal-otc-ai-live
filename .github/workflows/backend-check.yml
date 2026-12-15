@@ -48,7 +48,10 @@ jobs:
           node --check scripts/replay-paper-ledger.mjs
           node --check scripts/pack-paper-tick-batches.mjs
           node --check scripts/xglobal-observation.mjs
+          node --check scripts/audit-release-gates.mjs
       - name: Test statistical confidence and multiple-testing primitives
         run: node --test tests/statistics.test.mjs
+      - name: Run static fail-closed production release audit
+        run: node scripts/audit-release-gates.mjs
       - name: Validate isolated PAPER SQLite/D1 schema without market fixtures
         run: python tests/validate-paper-schema.py
