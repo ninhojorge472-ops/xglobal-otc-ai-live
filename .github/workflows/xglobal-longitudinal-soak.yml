@@ -1,0 +1,133 @@
+name: XGlobal longitudinal 25-hour read-only observation
+
+on:
+  push:
+    branches: ["feat/live-otc-candlestick-chart"]
+    paths:
+      - ".github/workflows/xglobal-longitudinal-soak.yml"
+      - "scripts/xglobal-observation.mjs"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Share the exact same lock as the 60-minute soak. This workflow queues behind
+# the active 60-minute observation rather than multiplying concurrent sockets.
+concurrency:
+  group: xglobal-readonly-60m-soak
+  cancel-in-progress: false
+
+jobs:
+  segment-1:
+    name: "Observation segment 1/5 (5 hours)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    env:
+      PAPER_ONLY: ACTIVE
+      XGLOBAL_ONLY: ACTIVE
+      SHADOW_ONLY: "true"
+      REAL_ORDERS: "0"
+      LIVE_EXECUTION: DISABLED
+      EXTERNAL_FALLBACKS_DISABLED: "true"
+      SYNTHETIC_DATA: PROHIBITED
+      SOAK_MINUTES: "300"
+      SOAK_SEGMENT: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: "22"
+      - name: Observe ten authorized feeds read-only
+        run: node scripts/xglobal-observation.mjs
+
+  segment-2:
+    name: "Observation segment 2/5 (5 hours)"
+    needs: segment-1
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    env:
+      PAPER_ONLY: ACTIVE
+      XGLOBAL_ONLY: ACTIVE
+      SHADOW_ONLY: "true"
+      REAL_ORDERS: "0"
+      LIVE_EXECUTION: DISABLED
+      EXTERNAL_FALLBACKS_DISABLED: "true"
+      SYNTHETIC_DATA: PROHIBITED
+      SOAK_MINUTES: "300"
+      SOAK_SEGMENT: "2"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: "22"
+      - name: Observe ten authorized feeds read-only
+        run: node scripts/xglobal-observation.mjs
+
+  segment-3:
+    name: "Observation segment 3/5 (5 hours)"
+    needs: segment-2
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    env:
+      PAPER_ONLY: ACTIVE
+      XGLOBAL_ONLY: ACTIVE
+      SHADOW_ONLY: "true"
+      REAL_ORDERS: "0"
+      LIVE_EXECUTION: DISABLED
+      EXTERNAL_FALLBACKS_DISABLED: "true"
+      SYNTHETIC_DATA: PROHIBITED
+      SOAK_MINUTES: "300"
+      SOAK_SEGMENT: "3"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: "22"
+      - name: Observe ten authorized feeds read-only
+        run: node scripts/xglobal-observation.mjs
+
+  segment-4:
+    name: "Observation segment 4/5 (5 hours)"
+    needs: segment-3
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    env:
+      PAPER_ONLY: ACTIVE
+      XGLOBAL_ONLY: ACTIVE
+      SHADOW_ONLY: "true"
+      REAL_ORDERS: "0"
+      LIVE_EXECUTION: DISABLED
+      EXTERNAL_FALLBACKS_DISABLED: "true"
+      SYNTHETIC_DATA: PROHIBITED
+      SOAK_MINUTES: "300"
+      SOAK_SEGMENT: "4"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: "22"
+      - name: Observe ten authorized feeds read-only
+        run: node scripts/xglobal-observation.mjs
+
+  segment-5:
+    name: "Observation segment 5/5 (5 hours)"
+    needs: segment-4
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    env:
+      PAPER_ONLY: ACTIVE
+      XGLOBAL_ONLY: ACTIVE
+      SHADOW_ONLY: "true"
+      REAL_ORDERS: "0"
+      LIVE_EXECUTION: DISABLED
+      EXTERNAL_FALLBACKS_DISABLED: "true"
+      SYNTHETIC_DATA: PROHIBITED
+      SOAK_MINUTES: "300"
+      SOAK_SEGMENT: "5"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: "22"
+      - name: Observe ten authorized feeds read-only
+        run: node scripts/xglobal-observation.mjs
