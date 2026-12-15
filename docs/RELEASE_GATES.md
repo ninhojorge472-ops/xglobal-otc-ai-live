@@ -11,7 +11,7 @@ This repository is a read-only market monitor. Passing transport checks does not
 - [x] Browser E2E passed on current HEAD: matching ACK/tick, asset switching, reconnect history retention, M1 close boundary, mobile no-overflow, fail-closed ACK timeout, branch-local candle helper, and zero page/console errors (run 49593161137).
 - [x] Candle state is based on elapsed wall-clock interval, not merely the arrival of a later bucket; close-boundary logic is isolated and unit-tested for all five supported intervals.
 - [x] In-memory ticks/candles for the selected asset are preserved across transient reconnects; changing the asset clears the prior asset buffer. This remains session-only and is not durable storage.
-- [x] Added a strict offline evaluator for real, non-synthetic, XGlobal-only OOS PAPER records, including Wilson lower bound, Brier, ECE, realized payout-adjusted return, and per-asset/timeframe/model reporting. It cannot certify and applies no multiple-testing correction. See `docs/PAPER_LEDGER_SPEC.md`.
+- [x] Added a strict offline evaluator for real, non-synthetic, XGlobal-only OOS PAPER records, including Wilson bounds, Bonferroni family-wise adjustment across observed asset/timeframe/model groups, Brier, ECE, payout-adjusted return, drawdown, and per-group reporting. It cannot certify; preregistration and independent review remain mandatory. See `docs/PAPER_LEDGER_SPEC.md`.
 - [x] Signal endpoint remains AGUARDAR / certified=false.
 - [x] PAPER_ONLY, SHADOW_ONLY, zero real orders, and disabled live execution remain enforced.
 
@@ -22,7 +22,7 @@ This repository is a read-only market monitor. Passing transport checks does not
 - [ ] Validate M1, M5, M15, M30, and H1 candle boundaries over their actual elapsed durations, including sparse ticks, gaps, reconnects, and session boundaries. UI button activation alone is not certification.
 - [ ] Implement a durable, append-only PAPER ledger with idempotent event IDs, source timestamps, model/version hashes, asset/timeframe, entry/expiry rules, payout, settlement result, and audit trail. The data contract/evaluator exist, but no persistent ledger is connected. Do not write to protected operational or historical databases.
 - [ ] Implement a deterministic settlement/replay harness using only observed XGlobal data; reject missing, stale, duplicated, out-of-order, or synthetic observations.
-- [ ] Accumulate a pre-registered, untouched out-of-sample evaluation per asset/timeframe. Report sample sizes, wins/losses/ties, confidence intervals, calibration, Brier score, expected value after payout, drawdown, and multiple-testing controls.
+- [ ] Accumulate a pre-registered, untouched out-of-sample evaluation per asset/timeframe. Report sample sizes, wins/losses/ties, confidence intervals, calibration, Brier score, expected value after payout, drawdown, and independent confirmation that the full hypothesis family was fixed before evaluation.
 - [ ] Certify only if the pre-agreed statistical criteria pass; otherwise retain NOT_CERTIFIED and AGUARDAR. The 80% threshold is a gate, not a forecast or promise.
 - [ ] Complete security review, failure-mode tests, backup/restore rehearsal, retention policy, and independent operational review.
 - [ ] Obtain explicit approval before any production deployment, account access, private endpoint integration, or live order capability.
