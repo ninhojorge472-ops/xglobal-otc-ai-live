@@ -35,14 +35,16 @@ The earlier per-tick row design was rejected: the observed rate projected roughl
 
 ## Still required before a production release
 
+Replay is not a mandatory stage. The retained historical archive is the primary evaluation source when its original XGlobal records, timestamps, payload hashes, and lineage can be independently verified. A replay utility may be used for optional reconciliation, but the absence of a replay run alone must not block the historical evaluation.
+
 - [x] Preview/browser E2E completed successfully for Worker/frontend source on commits `158751f9921d307765a08c9c1cff4e1439de7c2a` (run 49599229335) and `1a4448517100d798ba9339427c64e6c72fd2fc91` (run 49599389579). These are Preview results only, not production approval.
 - [x] Corrected fallback for Cloudflare `Skipped` no-Worker-change commits passed browser E2E on commit `158751f9921d307765a08c9c1cff4e1439de7c2a` (run 49599229335), with the exact Worker source/config parity and commit-ancestry guard. The current E2E workflow concurrency metadata is being revalidated separately (run 49599739240).
 - [ ] Complete the 60-minute read-only feed soak with reconnect, stale-feed, gap, and per-symbol evidence. The current run is `49601003108`; it is still running, so no final soak result is claimed. A previous run was interrupted during the Actions runtime upgrade and is not counted as a completed soak.
 - [ ] Validate M1, M5, M15, M30, and H1 candle boundaries over their actual elapsed durations, including sparse ticks, gaps, reconnects, and session boundaries. UI button activation alone is not certification.
 - [ ] Provision and secure a separate zero-cost persistent PAPER database, review/apply `backend/cloudflare/migrations/paper-ledger-schema.sql`, and connect an authenticated, append-only write path. The schema draft and offline evaluator exist, but no database is provisioned or connected. Do not write to protected operational or historical databases.
-- [ ] Run the deterministic replay against independently retained real XGlobal tick captures and actual preregistered OOS PAPER signals, then reconcile its output independently against the durable append-only ledger.
+- [ ] Evaluate the retained historical XGlobal archive directly as the primary research source; replay is optional and is not a release prerequisite when the archive already contains verifiable original observations. Validate source provenance, immutable payload hashes, chronology, deduplication, coverage, and OOS partition boundaries before using any historical rows.
 - [ ] Accumulate a pre-registered, untouched out-of-sample evaluation per asset/timeframe. Report sample sizes, wins/losses/ties, confidence intervals, calibration, Brier score, expected value after payout, drawdown, and independent confirmation that the full hypothesis family was fixed before evaluation.
-- [ ] Certify only if the pre-agreed statistical criteria pass; otherwise retain NOT_CERTIFIED and AGUARDAR. The 80% threshold is a gate, not a forecast or promise.
+- [ ] Evaluate candidates against criteria fixed before OOS: positive payout-adjusted expected value, calibration and Brier skill versus a baseline locked before OOS, confidence intervals, multiple-testing correction, and robustness across non-overlapping time blocks/regimes. No fixed 80% hit-rate threshold is imposed. Keep NOT_CERTIFIED and AGUARDAR until independent review confirms the evidence.
 - [ ] Complete security review, failure-mode tests, backup/restore rehearsal, retention policy, and independent operational review.
 - [ ] Obtain explicit approval before any production deployment, account access, private endpoint integration, or live order capability.
 
