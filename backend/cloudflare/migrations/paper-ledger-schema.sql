@@ -87,6 +87,24 @@ CREATE TABLE IF NOT EXISTS paper_signals (
 CREATE INDEX IF NOT EXISTS idx_paper_signals_group_time
   ON paper_signals(asset, timeframe, model_hash, settled_time_ms);
 
+-- Keep each OOS hypothesis sequential at the storage boundary as well as
+-- in the offline evaluator. Overlapping signal/settlement windows are rejected.
+CREATE TRIGGER IF NOT EXISTS paper_signals_no_overlapping_oos
+BEFORE INSERT ON paper_signals
+WHEN EXISTS (
+  SELECT 1
+  FROM paper_signals existing
+  WHERE existing.asset = NEW.asset
+    AND existing.timeframe = NEW.timeframe
+    AND existing.model_version = NEW.model_version
+    AND lower(existing.model_hash) = lower(NEW.model_hash)
+    AND NEW.prediction_time_ms <= existing.settled_time_ms
+    AND existing.prediction_time_ms <= NEW.settled_time_ms
+)
+BEGIN
+  SELECT RAISE(ABORT, 'PAPER_OOS_OVERLAP');
+END;
+
 CREATE TABLE IF NOT EXISTS paper_audit_log (
   audit_id TEXT PRIMARY KEY,
   event_id TEXT,
