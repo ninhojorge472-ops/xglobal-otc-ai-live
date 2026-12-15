@@ -1,0 +1,73 @@
+name: XGlobal read-only 60-minute feed capture
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: xglobal-readonly-60m-soak
+  cancel-in-progress: false
+
+jobs:
+  soak:
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+    env:
+      PAPER_ONLY: ACTIVE
+      XGLOBAL_ONLY: ACTIVE
+      SHADOW_ONLY: "true"
+      REAL_ORDERS: "0"
+      LIVE_EXECUTION: DISABLED
+      EXTERNAL_FALLBACKS_DISABLED: "true"
+      SYNTHETIC_DATA: PROHIBITED
+      SOAK_MINUTES: "60"
+      SOAK_SEGMENT: "0"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: "22"
+      - name: Validate observer and packer syntax
+        run: |
+          node --check scripts/xglobal-observation.mjs
+          node --check scripts/pack-paper-tick-batches.mjs
+      - name: Capture all ten authorized XGlobal feeds for 60 minutes (read-only)
+        run: node scripts/xglobal-observation.mjs
+      - name: Pack captured raw ticks with provenance and SHA-256 validation
+        run: |
+          node scripts/pack-paper-tick-batches.mjs xglobal-capture-segment-0.jsonl > xglobal-paper-batches.jsonl
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          const lines = fs.readFileSync("xglobal-paper-batches.jsonl", "utf8").trim().split(/\r?\n/).filter(Boolean);
+          if (!lines.length) throw new Error("PAPER_BATCH_OUTPUT_EMPTY");
+          const batches = lines.map((line, index) => {
+            try { return JSON.parse(line); }
+            catch { throw new Error("PAPER_BATCH_INVALID_JSON_LINE_" + (index + 1)); }
+          });
+          if (batches.some(batch => batch.source !== "XGLOBAL_ONLY" || batch.synthetic !== false ||
+              !batch.compressed_payloads_sha256 || !batch.uncompressed_payloads_sha256)) {
+            throw new Error("PAPER_BATCH_PROVENANCE_OR_HASH_INVALID");
+          }
+          console.log(JSON.stringify({
+            stage: "PAPER_CAPTURE_PACKED",
+            batch_rows: batches.length,
+            observed_ticks: batches.reduce((sum, batch) => sum + batch.event_count, 0),
+            assets: [...new Set(batches.map(batch => batch.asset))].sort()
+          }));
+          NODE
+      - name: Preserve verified capture for seven days (public repository only)
+        if: success() && github.event.repository.visibility == 'public'
+        uses: actions/upload-artifact@v4
+        with:
+          name: xglobal-paper-capture-${{ github.run_id }}
+          path: |
+            xglobal-capture-segment-0.jsonl
+            xglobal-paper-batches.jsonl
+          retention-days: 7
+          if-no-files-found: error
+      - name: Explain private-repository retention limitation
+        if: success() && github.event.repository.visibility != 'public'
+        run: |
+          echo "::warning::Capture was validated but not uploaded: artifact storage is disabled here to preserve the zero-cost constraint. Do not treat runner-local files as durable evidence."
