@@ -18,8 +18,8 @@ if (/\[\[d1_databases\]\]/.test(wrangler)) failures.push("D1 binding appeared wi
 if (/url\.pathname\s*===?\s*["'`][^"'`]*(?:\/orders?|\/execute|\/trade)(?:["'`?]|$)/i.test(worker)) {
   failures.push("potential order/trade/execute HTTP route detected");
 }
-if (!/80%/.test(gates) || !/independent/i.test(gates)) {
-  failures.push("release gates no longer document independent 80% certification");
+if (!/no fixed 80% hit-rate threshold/i.test(gates) || !/independent/i.test(gates)) {
+  failures.push("release gates must document pre-registered statistical criteria and independent review");
 }
 if (!/PAPER_ONLY/.test(gates) || !/LIVE_EXECUTION/.test(gates)) {
   failures.push("release governance invariants missing from release gates");
@@ -32,7 +32,7 @@ const report = {
   reasons: [
     "No isolated persistent PAPER database is provisioned or bound.",
     "No real preregistered OOS PAPER signals or settlements are connected.",
-    "No independent 80% statistical certification exists.",
+    "No independent statistical review of untouched OOS results exists.",
     "No independent production approval or explicit release authorization exists."
   ],
   failures
