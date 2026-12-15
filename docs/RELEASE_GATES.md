@@ -94,3 +94,12 @@ Read-only GitHub Actions results for this exact branch HEAD:
 - Preview Worker/browser E2E: [run 49655510762](https://github.com/ninhojorge472-ops/xglobal-otc-ai-live/actions/runs/49655510762) — still in progress at the time of this update; not counted as passed.
 
 These checks are code, feed-transport, and Preview validation only. The 60-minute soak remains the previously completed run 49609281168 on an earlier commit. The 24h+ observation is WAIVED, not passed. M1/M5/M15/M30/H1 unit tests do not replace elapsed-duration candle-boundary validation. The PAPER schema is not a provisioned or connected database; there are no verified OOS PAPER settlements, no accessible original historical archive, and no independent predictive certification. The static release audit intentionally keeps production_release_ready=false. PR #4 remains Draft and unmerged.
+
+## Capture workflow integration update — 15 Dec 2026
+
+- The manual-only workflow `.github/workflows/xglobal-soak.yml` now invokes `scripts/xglobal-observation.mjs` for a 60-minute read-only capture across the ten allowlisted symbols.
+- It then runs `scripts/pack-paper-tick-batches.mjs`, which rejects invalid provenance, stale observations, duplicate IDs/timestamps, non-monotonic chronology, and raw-payload SHA-256 mismatches. A second validation checks packed batch provenance and hashes.
+- The workflow is intentionally `workflow_dispatch` only; updating this file does not automatically start a 60-minute runner job. A successful run is still required before claiming a new preserved capture.
+- Capture artifacts are uploaded for seven days only when GitHub reports the repository as public. For non-public repositories, upload is skipped to avoid introducing artifact-storage charges; runner-local files are not durable evidence.
+- This integration does not provision or connect PAPER D1, does not evaluate the historical archive, does not create an untouched OOS sample, and does not change `certified=false`, `AGUARDAR`, or production release status.
+
