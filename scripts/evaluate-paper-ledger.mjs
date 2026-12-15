@@ -259,7 +259,7 @@ for (const [index, row] of rows.entries()) {
 
 const groups = new Map();
 for (const row of rows) {
-  const key = [row.asset, row.timeframe, row.model_version, row.model_hash].join("|");
+  const key = hypothesisKey(row);
   if (!groups.has(key)) groups.set(key, []);
   groups.get(key).push(row);
 }
