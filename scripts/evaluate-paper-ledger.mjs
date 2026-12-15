@@ -72,6 +72,28 @@ function summarize(rows, minSample) {
     if (!bin.n) return sum;
     return sum + (bin.n / decisive) * Math.abs(bin.p / bin.n - bin.y / bin.n);
   }, 0);
+  const calibrationBins = bins.map((bin, index) => ({
+    lower_probability: index / 10,
+    upper_probability: (index + 1) / 10,
+    count: bin.n,
+    mean_predicted_probability: bin.n ? bin.p / bin.n : null,
+    observed_win_rate: bin.n ? bin.y / bin.n : null
+  }));
+
+  const chronological = [...decisiveRows].sort((a, b) => a.settled_time_ms - b.settled_time_ms);
+  let cumulativeNet = 0;
+  let peakNet = 0;
+  let maxDrawdown = 0;
+  let losingStreak = 0;
+  let maxLosingStreak = 0;
+  for (const row of chronological) {
+    const net = row.outcome === "WIN" ? row.payout : -1;
+    cumulativeNet += net;
+    peakNet = Math.max(peakNet, cumulativeNet);
+    maxDrawdown = Math.max(maxDrawdown, peakNet - cumulativeNet);
+    losingStreak = row.outcome === "LOSS" ? losingStreak + 1 : 0;
+    maxLosingStreak = Math.max(maxLosingStreak, losingStreak);
+  }
 
   const realizedNet = decisiveRows.reduce((sum, row) =>
     sum + (row.outcome === "WIN" ? row.payout : -1), 0);
@@ -87,7 +109,10 @@ function summarize(rows, minSample) {
     wilson_95_lower: lower,
     brier,
     ece_10_bins: ece,
+    calibration_bins: calibrationBins,
     realized_roi_per_decisive_trade: roi,
+    max_drawdown_in_stake_units: maxDrawdown,
+    max_consecutive_losses: maxLosingStreak,
     mean_predicted_ev: predictedEv,
     min_sample: minSample,
     candidate_80pct_gate_pass: pass
