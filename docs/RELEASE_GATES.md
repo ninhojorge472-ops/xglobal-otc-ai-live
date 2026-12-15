@@ -19,6 +19,12 @@ This repository is a read-only market monitor. Passing transport checks does not
 - [x] Signal endpoint remains AGUARDAR / certified=false.
 - [x] PAPER_ONLY, SHADOW_ONLY, zero real orders, and disabled live execution remain enforced.
 
+## Zero-cost PAPER storage capacity constraint
+
+Cloudflare D1 Workers Free currently includes 100,000 rows written/day, 5 million rows read/day, and 5 GB total storage. Exceeding the daily read/write limits causes D1 queries to fail until the daily reset; this is not a safe assumption for continuous raw-tick ingestion. See the [official D1 pricing limits](https://developers.cloudflare.com/d1/platform/pricing/).
+
+The previous read-only observation saw approximately 2,581 valid ticks per asset over 44 minutes. If that rate persisted across all ten symbols, a row-per-tick design would produce roughly 845,000 tick rows/day before index writes—well above the Free write quota. Therefore, do not provision or connect the current row-per-tick schema as a ten-asset continuous logger. Before storage activation, redesign and validate append-only time-window batches of raw tick payloads (retaining per-event IDs, timestamps, and SHA-256 digests), or prove a separately approved zero-cost capacity plan. The 10-asset probe/soak remains read-only and does not write this ledger.
+
 ## Still required before a production release
 
 - [x] Preview/browser E2E completed successfully for Worker/frontend source on commits `158751f9921d307765a08c9c1cff4e1439de7c2a` (run 49599229335) and `1a4448517100d798ba9339427c64e6c72fd2fc91` (run 49599389579). These are Preview results only, not production approval.
