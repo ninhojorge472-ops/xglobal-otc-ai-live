@@ -198,6 +198,21 @@ jobs:
               }
             }
 
+            // Verify asset switching discards the prior chart and accepts only the new asset.
+            await page.locator("#asset-select").selectOption("BTCUSDT.OTC");
+            await page.waitForFunction(() =>
+              document.querySelector(".chart-area")?.getAttribute("aria-label")?.includes("BTCUSDT.OTC") &&
+              document.querySelector("#connection-title")?.textContent === "Recebendo cotações XGlobal",
+              { timeout: 30000 }
+            );
+            const switchedToBtc = await page.locator(".chart-area").getAttribute("aria-label");
+            await page.locator("#asset-select").selectOption("ADAUSDT.OTC");
+            await page.waitForFunction(() =>
+              document.querySelector(".chart-area")?.getAttribute("aria-label")?.includes("ADAUSDT.OTC") &&
+              document.querySelector("#connection-title")?.textContent === "Recebendo cotações XGlobal",
+              { timeout: 30000 }
+            );
+
             const ui = await page.evaluate(() => ({
               title: document.title,
               selectedAsset: document.querySelector("#asset-select")?.value || null,
@@ -211,7 +226,15 @@ jobs:
               timeframes: Array.from(document.querySelectorAll("[data-timeframe]")).map(x => x.textContent.trim()),
               candleStates: Array.from(document.querySelectorAll("#live-candles [data-candle-state]")).map(x => x.getAttribute("data-candle-state"))
             }));
-            console.log(JSON.stringify({ stage: "BROWSER_E2E", stream, ui, pageErrors, consoleErrors }));
+
+            await page.setViewportSize({ width: 390, height: 844 });
+            const mobile = await page.evaluate(() => ({
+              viewportWidth: window.innerWidth,
+              documentWidth: document.documentElement.scrollWidth,
+              horizontalOverflow: document.documentElement.scrollWidth > window.innerWidth,
+              chartWidth: Math.round(document.querySelector(".chart-area")?.getBoundingClientRect().width || 0)
+            }));
+            console.log(JSON.stringify({ stage: "BROWSER_E2E", stream, switchedToBtc, ui, mobile, pageErrors, consoleErrors }));
 
             // The frontend itself rejects price updates until it has received the
             // matching ACK, and only changes this status after accepting a fresh
@@ -230,6 +253,12 @@ jobs:
             }
             if (!ui.candleStates.includes("FORMING")) {
               throw new Error("The current real-tick candle was not marked FORMING.");
+            }
+            if (!switchedToBtc?.includes("BTCUSDT.OTC")) {
+              throw new Error("Switching to BTC did not produce a BTC-only live chart.");
+            }
+            if (mobile.horizontalOverflow || mobile.chartWidth < 250) {
+              throw new Error("Mobile viewport has horizontal overflow or an unusably narrow chart.");
             }
             if (pageErrors.length) throw new Error("Frontend page errors were detected.");
           } finally {
