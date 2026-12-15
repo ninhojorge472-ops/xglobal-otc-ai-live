@@ -19,6 +19,7 @@ One line represents one actually issued directional PAPER signal after it has se
 Required fields:
 
 - `event_id`: unique immutable idempotency key.
+- `preregistration_id`: identifier of the locked, predeclared OOS hypothesis family.
 - `asset`: one of the ten authorized `*.OTC` symbols.
 - `timeframe`: `M1`, `M5`, `M15`, `M30`, or `H1`.
 - `model_version` and `model_hash`: full 64-character SHA-256 model digest.
