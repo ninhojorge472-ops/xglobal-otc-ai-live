@@ -43,3 +43,5 @@ jobs:
           node --check scripts/statistics.mjs
       - name: Test statistical confidence and multiple-testing primitives
         run: node --test tests/statistics.test.mjs
+      - name: Validate isolated PAPER SQLite/D1 schema without market fixtures
+        run: python tests/validate-paper-schema.py
