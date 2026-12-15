@@ -184,9 +184,11 @@ jobs:
             await page.addInitScript(() => {
               const NativeWebSocket = window.WebSocket;
               window.__titanStreamEvidence = { ack: false, validTick: false, ackCount: 0, tickCount: 0 };
+              window.__titanSockets = [];
               window.WebSocket = class TitanObservedWebSocket extends NativeWebSocket {
                 constructor(...args) {
                   super(...args);
+                  window.__titanSockets.push(this);
                   this.addEventListener("message", event => {
                     let message;
                     try { message = JSON.parse(String(event.data)); } catch { return; }
@@ -268,19 +270,24 @@ jobs:
             );
             const switchedToBtc = await page.locator(".chart-area").getAttribute("aria-label");
 
-            // Force a real browser transport interruption, then require the app's
+            // Force a controlled browser WebSocket interruption, then require the app's
             // automatic reconnect to receive a second matching ACK and fresh tick.
             const beforeReconnect = await page.evaluate(() => ({
               ackCount: window.__titanStreamEvidence.ackCount,
               tickCount: window.__titanStreamEvidence.tickCount
             }));
             const opensBeforeReconnect = stream.openCount;
-            await page.context().setOffline(true);
+            await page.evaluate(() => {
+              const socket = window.__titanSockets.at(-1);
+              if (!socket || socket.readyState !== window.WebSocket.OPEN) {
+                throw new Error("No active browser WebSocket was available for the controlled disconnect test.");
+              }
+              socket.close(4001, "E2E controlled transport interruption");
+            });
             await page.waitForFunction(() =>
               document.querySelector("#connection-title")?.textContent === "Canal encerrado",
-              null, { timeout: 15000 }
+              null, { timeout: 10000 }
             );
-            await page.context().setOffline(false);
             await page.waitForFunction(() =>
               document.querySelector("#connection-title")?.textContent === "Recebendo cotações XGlobal",
               null, { timeout: 45000 }
