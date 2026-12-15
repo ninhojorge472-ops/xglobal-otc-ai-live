@@ -19,6 +19,8 @@ This repository is a read-only market monitor. Passing transport checks does not
 - [x] Signal endpoint remains AGUARDAR / certified=false.
 - [x] PAPER_ONLY, SHADOW_ONLY, zero real orders, and disabled live execution remain enforced.
 
+- [x] Database-level OOS non-overlap trigger and schema validator passed in CI on commit `f91abb01e8f2b98409b22d34e8bd000e0f66f7d0`; run 49602253003 completed successfully with 5/5 candle tests, 7/7 statistical tests, Wrangler dry-run, replay/evaluator syntax, and SQLite schema validation including the new trigger.
+
 ## Zero-cost PAPER storage capacity constraint
 
 Cloudflare D1 Workers Free currently includes 100,000 rows written/day, 5 million rows read/day, and 5 GB total storage. Exceeding the daily read/write limits causes D1 queries to fail until the daily reset; this is not a safe assumption for continuous raw-tick ingestion. See the [official D1 pricing limits](https://developers.cloudflare.com/d1/platform/pricing/).
