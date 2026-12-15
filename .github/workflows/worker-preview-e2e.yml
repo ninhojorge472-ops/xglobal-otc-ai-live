@@ -225,6 +225,7 @@ jobs:
 
           const branchHtml = fs.readFileSync("web/index.html", "utf8");
           const appJs = fs.readFileSync("web/app.js", "utf8");
+          const candleTimeJs = fs.readFileSync("web/candle-time.js", "utf8");
           const appCss = fs.readFileSync("web/app.css", "utf8");
           const browser = await chromium.launch({ headless: true });
           try {
@@ -284,6 +285,9 @@ jobs:
               }
               if (pathname.endsWith("/app.js")) {
                 return route.fulfill({ status: 200, contentType: "application/javascript; charset=utf-8", body: appJs });
+              }
+              if (pathname.endsWith("/candle-time.js")) {
+                return route.fulfill({ status: 200, contentType: "application/javascript; charset=utf-8", body: candleTimeJs });
               }
               if (pathname.endsWith("/app.css")) {
                 return route.fulfill({ status: 200, contentType: "text/css; charset=utf-8", body: appCss });
@@ -479,6 +483,9 @@ jobs:
               }
               if (pathname.endsWith("/app.js")) {
                 return route.fulfill({ status: 200, contentType: "application/javascript; charset=utf-8", body: appJs });
+              }
+              if (pathname.endsWith("/candle-time.js")) {
+                return route.fulfill({ status: 200, contentType: "application/javascript; charset=utf-8", body: candleTimeJs });
               }
               if (pathname.endsWith("/app.css")) {
                 return route.fulfill({ status: 200, contentType: "text/css; charset=utf-8", body: appCss });
