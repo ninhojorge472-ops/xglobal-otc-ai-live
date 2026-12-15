@@ -65,12 +65,14 @@ node scripts/evaluate-paper-ledger.mjs /path/to/actual-oos-ledger.jsonl /path/to
 
 ## Non-negotiable interpretation
 
-- The candidate screen requires at least 80% observed decisive accuracy and a Bonferroni-adjusted one-sided Wilson lower bound of at least 80%, plus positive payout-adjusted EV and Brier skill. This remains exploratory only; the script does not certify a model.
+- **There is no fixed 80% hit-rate threshold.** Accuracy and Wilson confidence bounds are reported as descriptive/inferential metrics, not used as an arbitrary universal percentage gate.
+- Exploratory candidate screening requires the minimum decisive sample configured for the evaluation, positive realized payout-adjusted return, positive mean predicted EV, positive Brier skill against a baseline probability locked in the preregistration before OOS, and ECE at or below the hypothesis-specific `max_ece` ceiling locked before OOS. These screens do not certify a model.
 - Bonferroni family-wise adjustment uses the complete preregistered family size, including hypotheses with no observed rows. This does not replace preregistration, protection of an untouched OOS family, or independent statistical review; data-dependent group definitions and repeated peeking can still invalidate inference.
-- OOS signals within one hypothesis family must be sequential and non-overlapping at settlement; this reduces dependence but does not prove statistical independence. An untouched OOS partition must be preregistered and protected from tuning.
-- Missing records, stale ticks, duplicate event IDs, invalid timestamps, synthetic rows, non-XGlobal rows, and price/outcome inconsistencies are rejected.
-- The 80% minimum is a strict screening floor, not a promised result or certification. A successful report does not prove future profitability and does not authorize live execution.
-- Keep `NOT_CERTIFIED`, `PAPER_ONLY`, `SHADOW_ONLY`, zero real orders, and disabled live execution until independent certification and explicit approval.
+- OOS signals within one hypothesis family must be sequential and non-overlapping at settlement; this reduces overlap but does not prove statistical independence. Report performance by non-overlapping time blocks and market regimes before drawing conclusions.
+- Missing records, stale ticks, duplicate event IDs, invalid timestamps, synthetic rows, non-XGlobal rows, and price/outcome inconsistencies are rejected. Source hashes must be recomputed from retained raw payload bytes; a hash string copied into a ledger is not provenance by itself.
+- Payout values must be supported by independently retained XGlobal contract/quote evidence for the relevant asset and time. An unverified payout field must not be treated as proof of positive EV.
+- A successful exploratory report does not prove future profitability and does not authorize live execution. Independent statistical and operational review plus explicit authorization remain mandatory.
+- Keep `NOT_CERTIFIED`, `PAPER_ONLY`, `SHADOW_ONLY`, zero real orders, and disabled live execution until independent review and explicit approval.
 
 
 ## Bounded raw-tick storage batches
