@@ -8,6 +8,7 @@ on:
       - "backend/cloudflare/src/**"
       - "backend/cloudflare/wrangler.toml"
       - "web/app.js"
+      - "web/candle-time.js"
       - "web/index.html"
       - "web/app.css"
 
