@@ -71,3 +71,17 @@ node scripts/evaluate-paper-ledger.mjs /path/to/actual-oos-ledger.jsonl /path/to
 - Missing records, stale ticks, duplicate event IDs, invalid timestamps, synthetic rows, non-XGlobal rows, and price/outcome inconsistencies are rejected.
 - A successful report does not prove future profitability and does not authorize live execution.
 - Keep `NOT_CERTIFIED`, `PAPER_ONLY`, `SHADOW_ONLY`, zero real orders, and disabled live execution until independent certification and explicit approval.
+
+
+## Bounded raw-tick storage batches
+
+Continuous raw ticks must not be inserted as one D1 row per tick. The schema now defines `paper_tick_batches`: one immutable gzip-compressed batch per authorized asset and UTC minute, retaining the exact raw WebSocket payloads in canonical JSONL, event count, first/last event IDs and timestamps, SHA-256 of the uncompressed canonical bytes, and SHA-256 of the compressed bytes. A unique key prevents duplicate asset/minute batches. The small `paper_source_ticks` table is reserved for event-level entry/exit anchors referenced by settled PAPER signals; each anchor must point to its source batch and event index. This keeps the continuous capture write rate bounded by at most 14,400 batch rows/day for ten continuously observed assets, plus a small number of settlement anchors, rather than one row per tick.
+
+The offline packer is:
+
+```sh
+node scripts/pack-paper-tick-batches.mjs <observed-xglobal-ticks.jsonl> > paper-batches.jsonl
+```
+
+It verifies asset allowlisting, XGlobal provenance, non-synthetic flag, chronology, freshness, unique event IDs, and SHA-256 against the exact raw payload before gzip packing. It writes batches to stdout and a compact count/compression summary to stderr. It does not connect to D1, invent ticks, emit signals, or place orders. The D1 migration remains isolated and unbound until a separately provisioned free-capacity resource and ingestion adapter are reviewed.
+
