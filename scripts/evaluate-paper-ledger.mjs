@@ -142,9 +142,10 @@ function loadLedger(path) {
           row.expiry_time_ms <= row.settled_time_ms)) {
       fail(`Line ${line}: prediction/entry/expiry/settlement timestamps are not chronological`);
     }
-    if (row.entry_tick_time_ms > row.entry_time_ms + 120_000 ||
-        row.exit_tick_time_ms > row.settled_time_ms + 120_000) {
-      fail(`Line ${line}: source tick timestamp is inconsistent with the recorded event`);
+    if (Math.abs(row.entry_tick_time_ms - row.entry_time_ms) > 120_000 ||
+        Math.abs(row.exit_tick_time_ms - row.expiry_time_ms) > 120_000 ||
+        row.entry_source_event_id === row.exit_source_event_id) {
+      fail(`Line ${line}: source ticks are not aligned with entry/expiry or reuse the same event ID`);
     }
     if (!finitePositive(row.entry_price) || !finitePositive(row.exit_price)) {
       fail(`Line ${line}: entry_price and exit_price must be positive finite values`);
@@ -186,14 +187,16 @@ const grouped = Array.from(groups.entries()).map(([key, groupRows]) => ({
   ...summarize(groupRows, minSample)
 }));
 const overall = summarize(rows, minSample);
-const eligible = grouped.length > 0 && grouped.every(group => group.candidate_80pct_gate_pass);
+const exploratoryGroupsPassing = grouped.filter(group => group.candidate_80pct_gate_pass).length;
 
 console.log(JSON.stringify({
   report: "TITAN_PAPER_OOS_EVALUATION",
   certification_status: "NOT_CERTIFIED",
   independent_review_required: true,
-  candidate_80pct_gate_eligible: eligible,
-  note: "This evaluator reports evidence only. It cannot certify a model, authorize live execution, or turn missing data into a signal.",
+  candidate_groups_meeting_unadjusted_gate: exploratoryGroupsPassing,
+  certification_eligible: false,
+  multiple_testing_adjustment: "NOT_APPLIED",
+  note: "Per-group 80% gates are exploratory only. No multiple-testing correction or independent review is applied here; this evaluator cannot certify a model, authorize live execution, or turn missing data into a signal.",
   input_file: input,
   total_records: rows.length,
   overall,
