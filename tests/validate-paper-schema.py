@@ -42,4 +42,24 @@ connection.execute("PRAGMA foreign_keys = ON")
 if connection.execute("PRAGMA foreign_keys").fetchone()[0] != 1:
     raise SystemExit("SQLite foreign key enforcement is unavailable")
 
-print("PAPER_SCHEMA_SQLITE_VALID: tables, indexes, foreign keys, and append-only triggers parsed.")
+# Verify that both settlement payload digests are part of the composite
+# foreign keys to the exact immutable source-tick records.
+foreign_keys = connection.execute("PRAGMA foreign_key_list(paper_signals)").fetchall()
+entry_digest_fk = any(
+    row[2] == "paper_source_ticks" and row[3] == "entry_payload_sha256"
+    and row[4] == "payload_sha256" for row in foreign_keys
+)
+exit_digest_fk = any(
+    row[2] == "paper_source_ticks" and row[3] == "exit_payload_sha256"
+    and row[4] == "payload_sha256" for row in foreign_keys
+)
+if not entry_digest_fk or not exit_digest_fk:
+    raise SystemExit("Settlement entry/exit payload SHA-256 must reference exact source tick digests")
+
+signal_columns = {
+    row[1] for row in connection.execute("PRAGMA table_info(paper_signals)")
+}
+if not {"entry_payload_sha256", "exit_payload_sha256"}.issubset(signal_columns):
+    raise SystemExit("Settlement rows must retain both source payload SHA-256 values")
+
+print("PAPER_SCHEMA_SQLITE_VALID: tables, indexes, foreign keys, and append-only triggers and settlement payload digest links parsed.")
