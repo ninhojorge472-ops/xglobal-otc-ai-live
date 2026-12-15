@@ -5,7 +5,7 @@
  */
 import fs from "node:fs";
 import { createHash } from "node:crypto";
-import { assertSequentialSettlements, brierScore, brierSkillScore, inverseNormalCdf, wilsonLowerBound } from "./statistics.mjs";
+import { assertSequentialSettlements, brierScore, brierSkillScore, inverseNormalCdf, passesMinimumAccuracy, wilsonLowerBound } from "./statistics.mjs";
 
 const ALLOWED_ASSETS = new Set([
   "ADAUSDT.OTC", "BTCUSDT.OTC", "ETHUSDT.OTC", "SOLUSDT.OTC",
@@ -103,7 +103,7 @@ function summarize(rows, minSample, familySize = 1) {
   // The user's minimum acceptable accuracy is 80%. Require the Bonferroni-adjusted
   // one-sided lower confidence bound itself to clear 80%, not merely the point estimate.
   // This remains an exploratory candidate screen; it never certifies or authorizes trading.
-  const accuracyScreen = accuracy >= 0.8 && adjustedLower >= 0.8;
+  const accuracyScreen = passesMinimumAccuracy(accuracy, adjustedLower, 0.8);
   const positiveEvScreen = decisive >= minSample && accuracyScreen &&
     roi > 0 && predictedEv > 0 && brierSkill > 0;
 
