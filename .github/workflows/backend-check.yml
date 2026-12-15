@@ -13,6 +13,7 @@ on:
       - "web/candle-time.js"
       - "tests/**"
       - "scripts/**"
+      - "docs/RELEASE_GATES.md"
       - ".github/workflows/backend-check.yml"
   pull_request:
     paths:
