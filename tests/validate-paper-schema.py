@@ -9,6 +9,7 @@ connection = sqlite3.connect(":memory:")
 connection.executescript(schema)
 
 expected_tables = {
+    "paper_tick_batches",
     "paper_source_ticks",
     "paper_preregistrations",
     "paper_signals",
@@ -24,6 +25,7 @@ if missing:
     raise SystemExit(f"Missing PAPER schema tables: {sorted(missing)}")
 
 expected_triggers = {
+    "paper_batches_no_update", "paper_batches_no_delete",
     "paper_ticks_no_update", "paper_ticks_no_delete",
     "paper_prereg_no_update", "paper_prereg_no_delete",
     "paper_signals_no_update", "paper_signals_no_delete",
@@ -80,6 +82,17 @@ connection.execute(
     ("schema-test", 100, 500, 5000, "[]", "a" * 64, "schema-test-v1"),
 )
 
+connection.execute(
+    """INSERT INTO paper_tick_batches
+       (batch_id, asset, bucket_start_ms, bucket_end_ms, first_tick_time_ms,
+        last_tick_time_ms, event_count, first_event_id, last_event_id,
+        raw_payloads_gzip_base64, uncompressed_payloads_sha256,
+        compressed_payloads_sha256, source, synthetic, created_at_ms)
+       VALUES (?, 'BTCUSDT.OTC', 0, 60000, 1000, 4000, 4, ?, ?,
+               'schema-only-gzip-base64', ?, ?, 'XGLOBAL_ONLY', 0, 5000)""",
+    ("batch-1", "entry-1", "exit-2", "1" * 64, "2" * 64),
+)
+
 test_ticks = [
     ("entry-1", 1000, 100.0, "b" * 64),
     ("exit-1", 2000, 101.0, "c" * 64),
@@ -89,10 +102,11 @@ test_ticks = [
 for event_id, observed, price, digest in test_ticks:
     connection.execute(
         """INSERT INTO paper_source_ticks
-           (source_event_id, asset, observed_at_ms, received_at_ms, price,
-            raw_payload, source, synthetic, payload_sha256)
-           VALUES (?, 'BTCUSDT.OTC', ?, ?, ?, ?, 'XGLOBAL_ONLY', 0, ?)""",
-        (event_id, observed, observed + 1, price, "schema-only-" + event_id, digest),
+           (source_event_id, batch_id, batch_event_index, asset, observed_at_ms,
+            received_at_ms, price, raw_payload, source, synthetic, payload_sha256)
+           VALUES (?, 'batch-1', ?, 'BTCUSDT.OTC', ?, ?, ?, ?, 'XGLOBAL_ONLY', 0, ?)""",
+        (event_id, test_ticks.index((event_id, observed, price, digest)),
+         observed, observed + 1, price, "schema-only-" + event_id, digest),
     )
 
 signal_columns_sql = """
