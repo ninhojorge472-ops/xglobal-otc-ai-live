@@ -43,7 +43,7 @@ node scripts/replay-paper-ledger.mjs /path/to/observed-xglobal-ticks.jsonl /path
 
 The replay output can then be evaluated with the evaluator below. The input files must be real and independently retained; test fixtures or fabricated prices are not valid evidence.
 
-The preregistration JSON must include `preregistration_id`, `registered_at_ms`, `oos_start_ms`, `oos_end_ms`, and the complete `hypotheses` array. Each hypothesis contains `asset`, `timeframe`, `model_version`, and full SHA-256 `model_hash`. Registration time must precede the OOS window. The manifest is SHA-256 hashed and its digest is included in the report.
+The preregistration JSON must include `preregistration_id`, `protocol_version`, `registered_at_ms`, `oos_start_ms`, `oos_end_ms`, and the complete `hypotheses` array. Each hypothesis contains `asset`, `timeframe`, `model_version`, and full SHA-256 `model_hash`. Registration time must precede the OOS window. The manifest is SHA-256 hashed and its digest is included in the report.
 
 Example evaluator command (requires a real, independently collected ledger file and its locked preregistration manifest):
 
