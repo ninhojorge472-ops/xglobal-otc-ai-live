@@ -179,11 +179,11 @@ jobs:
             const page = await browser.newPage();
             const pageErrors = [];
             const consoleErrors = [];
-            const stream = { opened: false, closed: false };
+            const stream = { opened: false, closed: false, openCount: 0, closeCount: 0 };
             // Observe the same browser WebSocket message events consumed by app.js.
             await page.addInitScript(() => {
               const NativeWebSocket = window.WebSocket;
-              window.__titanStreamEvidence = { ack: false, validTick: false };
+              window.__titanStreamEvidence = { ack: false, validTick: false, ackCount: 0, tickCount: 0 };
               window.WebSocket = class TitanObservedWebSocket extends NativeWebSocket {
                 constructor(...args) {
                   super(...args);
@@ -193,6 +193,7 @@ jobs:
                     if (message?.type === "subscribed" &&
                         String(message.ticker || "").trim().toUpperCase() === "BTCUSDT.OTC") {
                       window.__titanStreamEvidence.ack = true;
+                      window.__titanStreamEvidence.ackCount += 1;
                     }
                     if (message?.event === "symbol.price.update" &&
                         String(message.payload?.pair || "").trim().toUpperCase() === "BTCUSDT.OTC") {
@@ -202,6 +203,7 @@ jobs:
                       if (Number.isFinite(price) && price > 0 && Number.isFinite(time) &&
                           time >= 1e12 && age >= -120000 && age <= 25000) {
                         window.__titanStreamEvidence.validTick = true;
+                        window.__titanStreamEvidence.tickCount += 1;
                       }
                     }
                   });
@@ -217,7 +219,8 @@ jobs:
               try { parsedUrl = new URL(socket.url()); } catch { return; }
               if (parsedUrl.pathname !== "/stream") return;
               stream.opened = true;
-              socket.on("close", () => { stream.closed = true; });
+              stream.openCount += 1;
+              socket.on("close", () => { stream.closed = true; stream.closeCount += 1; });
             });
 
             await page.route("**/xglobal-otc-ai-live/**", async route => {
@@ -261,14 +264,44 @@ jobs:
             await page.waitForFunction(() =>
               document.querySelector(".chart-area")?.getAttribute("aria-label")?.includes("BTCUSDT.OTC") &&
               document.querySelector("#connection-title")?.textContent === "Recebendo cotações XGlobal",
-              { timeout: 30000 }
+              null, { timeout: 30000 }
             );
             const switchedToBtc = await page.locator(".chart-area").getAttribute("aria-label");
+
+            // Force a real browser transport interruption, then require the app's
+            // automatic reconnect to receive a second matching ACK and fresh tick.
+            const beforeReconnect = await page.evaluate(() => ({
+              ackCount: window.__titanStreamEvidence.ackCount,
+              tickCount: window.__titanStreamEvidence.tickCount
+            }));
+            const opensBeforeReconnect = stream.openCount;
+            await page.context().setOffline(true);
+            await page.waitForFunction(() =>
+              document.querySelector("#connection-title")?.textContent === "Canal encerrado",
+              null, { timeout: 15000 }
+            );
+            await page.context().setOffline(false);
+            await page.waitForFunction(() =>
+              document.querySelector("#connection-title")?.textContent === "Recebendo cotações XGlobal",
+              null, { timeout: 45000 }
+            );
+            await page.waitForFunction((baseline) => {
+              const evidence = window.__titanStreamEvidence;
+              return evidence.ackCount > baseline.ackCount && evidence.tickCount > baseline.tickCount;
+            }, beforeReconnect, { timeout: 45000 });
+            const reconnectEvidence = await page.evaluate(() => ({
+              ackCount: window.__titanStreamEvidence.ackCount,
+              tickCount: window.__titanStreamEvidence.tickCount
+            }));
+            if (stream.openCount <= opensBeforeReconnect) {
+              throw new Error("The browser did not open a replacement WebSocket after transport interruption.");
+            }
+
             await page.locator("#asset-select").selectOption("ADAUSDT.OTC");
             await page.waitForFunction(() =>
               document.querySelector(".chart-area")?.getAttribute("aria-label")?.includes("ADAUSDT.OTC") &&
               document.querySelector("#connection-title")?.textContent === "Recebendo cotações XGlobal",
-              { timeout: 30000 }
+              null, { timeout: 30000 }
             );
 
             const ui = await page.evaluate(() => ({
@@ -293,7 +326,7 @@ jobs:
               chartWidth: Math.round(document.querySelector(".chart-area")?.getBoundingClientRect().width || 0)
             }));
             const browserEvidence = await page.evaluate(() => window.__titanStreamEvidence || null);
-            console.log(JSON.stringify({ stage: "BROWSER_E2E", stream, browserEvidence, switchedToBtc, closedM1Observed, ui, mobile, pageErrors, consoleErrors }));
+            console.log(JSON.stringify({ stage: "BROWSER_E2E", stream, browserEvidence, reconnectEvidence, switchedToBtc, closedM1Observed, ui, mobile, pageErrors, consoleErrors }));
 
             if (!stream.opened || !browserEvidence?.ack || !browserEvidence?.validTick) {
               throw new Error("Browser did not independently observe the matching XGlobal ACK and a fresh valid tick on /stream.");
