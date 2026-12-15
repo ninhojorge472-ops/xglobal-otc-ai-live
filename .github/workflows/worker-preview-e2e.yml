@@ -173,11 +173,17 @@ jobs:
             }));
             console.log(JSON.stringify({ stage: "BROWSER_E2E", stream, ui, pageErrors, consoleErrors }));
 
-            if (!stream.opened || !stream.ack || !stream.validTick) {
-              throw new Error("Browser /stream did not prove open + matching ACK + fresh valid tick.");
+            // The frontend itself rejects price updates until it has received the
+            // matching ACK, and only changes this status after accepting a fresh
+            // tick. The rendered SVG candle is therefore the end-to-end proof.
+            if (!stream.opened) {
+              throw new Error("Browser did not open the Worker /stream WebSocket.");
             }
-            if (!ui.candleSvg || ui.candleCount < 1 || !ui.chartEmptyHidden) {
-              throw new Error("Frontend did not render at least one real-tick candle.");
+            if (ui.status !== "Recebendo cotações XGlobal" || ui.metric !== "TICKS AO VIVO") {
+              throw new Error("Frontend never entered its ACK-gated live-tick state.");
+            }
+            if (!ui.candleSvg || ui.candleCount < 1 || !ui.chartEmptyHidden || !ui.price || ui.price === "—") {
+              throw new Error("Frontend did not render a candle from an accepted live tick.");
             }
             if (pageErrors.length) throw new Error("Frontend page errors were detected.");
           } finally {
