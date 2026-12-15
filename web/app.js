@@ -17,6 +17,7 @@ let lastPrice = null;
 let tickHistory = [];
 let selectedTimeframeMinutes = 1;
 let lastAcceptedEventTime = 0;
+let candleCloseTimer = null;
 
 function setConnection(title, detail, metric, healthy = false) {
   document.querySelector("#connection-title").textContent = title;
@@ -97,6 +98,10 @@ function formatPrice(value) {
 
 
 function renderCandles() {
+  if (candleCloseTimer) {
+    clearTimeout(candleCloseTimer);
+    candleCloseTimer = null;
+  }
   const area = document.querySelector(".chart-area");
   const empty = area.querySelector(".chart-empty");
   const old = area.querySelector("#live-candles");
@@ -122,6 +127,14 @@ function renderCandles() {
   // The arrival of a later bucket alone is not the closure criterion.
   const isCandleClosed = candleTime => candleTime + interval <= now;
   const closedCount = candles.filter(c => isCandleClosed(c.time)).length;
+  // Re-render at the next observed candle's exact close boundary even if the
+  // market feed pauses; wall-clock closure must not depend on another tick.
+  const nextCloseAt = candles
+    .filter(c => !isCandleClosed(c.time))
+    .reduce((next, c) => Math.min(next, c.time + interval), Infinity);
+  if (Number.isFinite(nextCloseAt)) {
+    candleCloseTimer = setTimeout(renderCandles, Math.max(50, nextCloseAt - Date.now() + 10));
+  }
   empty.hidden = true;
   const width = Math.max(220, area.clientWidth - 42);
   const height = Math.max(150, area.clientHeight - 22);
