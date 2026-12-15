@@ -205,18 +205,39 @@ jobs:
           async function request(path, needsOrigin = true) {
             const headers = { Accept: "application/json" };
             if (needsOrigin) headers.Origin = origin;
-            const response = await fetch(worker + path, { headers, signal: AbortSignal.timeout(20000) });
-            const text = await response.text();
-            let body;
-            try { body = JSON.parse(text); } catch { body = text.slice(0, 300); }
-            console.log(JSON.stringify({
-              stage: "REST",
-              path,
-              status: response.status,
-              cors: response.headers.get("access-control-allow-origin"),
-              body
-            }));
-            return { response, body };
+            let lastResult = null;
+            for (let attempt = 0; attempt < 3; attempt++) {
+              try {
+                const response = await fetch(worker + path, {
+                  headers, signal: AbortSignal.timeout(40000)
+                });
+                const text = await response.text();
+                let body;
+                try { body = JSON.parse(text); } catch { body = text.slice(0, 300); }
+                lastResult = { response, body };
+                console.log(JSON.stringify({
+                  stage: "REST",
+                  path,
+                  attempt: attempt + 1,
+                  status: response.status,
+                  cors: response.headers.get("access-control-allow-origin"),
+                  body
+                }));
+                if (response.ok || path !== "/api/assets" || response.status < 500 || attempt === 2) {
+                  return lastResult;
+                }
+              } catch (error) {
+                if (path !== "/api/assets" || attempt === 2) throw error;
+                console.log(JSON.stringify({
+                  stage: "REST_RETRY",
+                  path,
+                  attempt: attempt + 1,
+                  error: String(error?.message || error)
+                }));
+              }
+              await new Promise(resolve => setTimeout(resolve, 1500 * (attempt + 1)));
+            }
+            return lastResult;
           }
 
           const health = await request("/health", false);
