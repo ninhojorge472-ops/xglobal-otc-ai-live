@@ -411,6 +411,63 @@ jobs:
             if (pageErrors.length || consoleErrors.length) {
               throw new Error(`Frontend browser errors were detected. pageErrors=${JSON.stringify(pageErrors)} consoleErrors=${JSON.stringify(consoleErrors)}`);
             }
+
+            // Verify the new fail-closed ACK deadline independently. This mock
+            // sends application heartbeats but deliberately never sends a
+            // matching subscription ACK; the browser must still close at 15 s.
+            const ackTimeoutPage = await browser.newPage();
+            let ackHeartbeatTimer = null;
+            await ackTimeoutPage.addInitScript(() => {
+              window.__ackTimeoutCloseCodes = [];
+              const NativeWebSocket = window.WebSocket;
+              window.WebSocket = class AckTimeoutObservedWebSocket extends NativeWebSocket {
+                constructor(...args) {
+                  super(...args);
+                  this.addEventListener("close", event => window.__ackTimeoutCloseCodes.push(event.code));
+                }
+              };
+            });
+            await ackTimeoutPage.routeWebSocket(/\\/stream\\?/, route => {
+              ackHeartbeatTimer = setInterval(() => {
+                try { route.send(JSON.stringify({ event: "ping" })); } catch {}
+              }, 4000);
+            });
+            ackTimeoutPage.on("close", () => {
+              if (ackHeartbeatTimer) clearInterval(ackHeartbeatTimer);
+            });
+            await ackTimeoutPage.route("**/xglobal-otc-ai-live/**", async route => {
+              const pathname = new URL(route.request().url()).pathname;
+              if (pathname.endsWith("/index.html")) {
+                return route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: branchHtml });
+              }
+              if (pathname.endsWith("/app.js")) {
+                return route.fulfill({ status: 200, contentType: "application/javascript; charset=utf-8", body: appJs });
+              }
+              if (pathname.endsWith("/app.css")) {
+                return route.fulfill({ status: 200, contentType: "text/css; charset=utf-8", body: appCss });
+              }
+              return route.continue();
+            });
+            await ackTimeoutPage.goto(`${process.env.PAGES_URL}index.html?api=${encodeURIComponent(worker)}`, { waitUntil: "domcontentloaded", timeout: 30000 });
+            await ackTimeoutPage.waitForFunction(() => {
+              const select = document.querySelector("#asset-select");
+              return select && !select.disabled && select.options.length > 0;
+            }, null, { timeout: 30000 });
+            await ackTimeoutPage.waitForFunction(() =>
+              window.__ackTimeoutCloseCodes.includes(4002),
+              null,
+              { timeout: 25000 }
+            );
+            const ackTimeoutEvidence = await ackTimeoutPage.evaluate(() => ({
+              closeCodes: window.__ackTimeoutCloseCodes,
+              connectionTitle: document.querySelector("#connection-title")?.textContent || null
+            }));
+            if (!ackTimeoutEvidence.closeCodes.includes(4002)) {
+              throw new Error("A stream with heartbeats but no matching ACK was not closed with code 4002.");
+            }
+            console.log(JSON.stringify({ stage: "ACK_TIMEOUT_FAIL_CLOSED", ...ackTimeoutEvidence }));
+            if (ackHeartbeatTimer) clearInterval(ackHeartbeatTimer);
+            await ackTimeoutPage.close();
           } finally {
             await browser.close();
           }
