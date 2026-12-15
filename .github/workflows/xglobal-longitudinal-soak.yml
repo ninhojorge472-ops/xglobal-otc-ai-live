@@ -37,8 +37,17 @@ jobs:
       - uses: actions/setup-node@v7.2.0
         with:
           node-version: "22"
-      - name: Observe ten authorized feeds read-only
+      - name: Observe ten authorized feeds read-only and capture exact raw payloads
         run: node scripts/xglobal-observation.mjs
+      - name: Pack verified captures into immutable gzip minute batches
+        run: node scripts/pack-paper-tick-batches.mjs "xglobal-capture-segment-${SOAK_SEGMENT}.jsonl" > "paper-batches-segment-${SOAK_SEGMENT}.jsonl"
+      - name: Retain replayable real XGlobal capture batches
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: xglobal-paper-batches-segment-${{ env.SOAK_SEGMENT }}
+          path: paper-batches-segment-${{ env.SOAK_SEGMENT }}.jsonl
+          if-no-files-found: error
+          retention-days: 30
 
   segment-2:
     name: "Observation segment 2/5 (5 hours)"
@@ -60,8 +69,17 @@ jobs:
       - uses: actions/setup-node@v7.2.0
         with:
           node-version: "22"
-      - name: Observe ten authorized feeds read-only
+      - name: Observe ten authorized feeds read-only and capture exact raw payloads
         run: node scripts/xglobal-observation.mjs
+      - name: Pack verified captures into immutable gzip minute batches
+        run: node scripts/pack-paper-tick-batches.mjs "xglobal-capture-segment-${SOAK_SEGMENT}.jsonl" > "paper-batches-segment-${SOAK_SEGMENT}.jsonl"
+      - name: Retain replayable real XGlobal capture batches
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: xglobal-paper-batches-segment-${{ env.SOAK_SEGMENT }}
+          path: paper-batches-segment-${{ env.SOAK_SEGMENT }}.jsonl
+          if-no-files-found: error
+          retention-days: 30
 
   segment-3:
     name: "Observation segment 3/5 (5 hours)"
@@ -83,8 +101,17 @@ jobs:
       - uses: actions/setup-node@v7.2.0
         with:
           node-version: "22"
-      - name: Observe ten authorized feeds read-only
+      - name: Observe ten authorized feeds read-only and capture exact raw payloads
         run: node scripts/xglobal-observation.mjs
+      - name: Pack verified captures into immutable gzip minute batches
+        run: node scripts/pack-paper-tick-batches.mjs "xglobal-capture-segment-${SOAK_SEGMENT}.jsonl" > "paper-batches-segment-${SOAK_SEGMENT}.jsonl"
+      - name: Retain replayable real XGlobal capture batches
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: xglobal-paper-batches-segment-${{ env.SOAK_SEGMENT }}
+          path: paper-batches-segment-${{ env.SOAK_SEGMENT }}.jsonl
+          if-no-files-found: error
+          retention-days: 30
 
   segment-4:
     name: "Observation segment 4/5 (5 hours)"
@@ -106,8 +133,17 @@ jobs:
       - uses: actions/setup-node@v7.2.0
         with:
           node-version: "22"
-      - name: Observe ten authorized feeds read-only
+      - name: Observe ten authorized feeds read-only and capture exact raw payloads
         run: node scripts/xglobal-observation.mjs
+      - name: Pack verified captures into immutable gzip minute batches
+        run: node scripts/pack-paper-tick-batches.mjs "xglobal-capture-segment-${SOAK_SEGMENT}.jsonl" > "paper-batches-segment-${SOAK_SEGMENT}.jsonl"
+      - name: Retain replayable real XGlobal capture batches
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: xglobal-paper-batches-segment-${{ env.SOAK_SEGMENT }}
+          path: paper-batches-segment-${{ env.SOAK_SEGMENT }}.jsonl
+          if-no-files-found: error
+          retention-days: 30
 
   segment-5:
     name: "Observation segment 5/5 (5 hours)"
@@ -129,5 +165,14 @@ jobs:
       - uses: actions/setup-node@v7.2.0
         with:
           node-version: "22"
-      - name: Observe ten authorized feeds read-only
+      - name: Observe ten authorized feeds read-only and capture exact raw payloads
         run: node scripts/xglobal-observation.mjs
+      - name: Pack verified captures into immutable gzip minute batches
+        run: node scripts/pack-paper-tick-batches.mjs "xglobal-capture-segment-${SOAK_SEGMENT}.jsonl" > "paper-batches-segment-${SOAK_SEGMENT}.jsonl"
+      - name: Retain replayable real XGlobal capture batches
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: xglobal-paper-batches-segment-${{ env.SOAK_SEGMENT }}
+          path: paper-batches-segment-${{ env.SOAK_SEGMENT }}.jsonl
+          if-no-files-found: error
+          retention-days: 30
