@@ -67,6 +67,16 @@ function validateTicks(rows) {
     if (calculatedPayloadHash !== tick.payload_sha256.toLowerCase()) {
       fail(`ticks line ${line}: raw payload SHA-256 mismatch`);
     }
+    let rawMessage;
+    try { rawMessage = JSON.parse(tick.raw_payload); }
+    catch { fail(`ticks line ${line}: raw payload is not valid JSON`); }
+    const rawPair = String(rawMessage?.payload?.pair || "").trim().toUpperCase();
+    const rawPrice = Number(rawMessage?.payload?.closePrice);
+    const rawTime = Number(rawMessage?.payload?.time);
+    if (rawMessage?.event !== "symbol.price.update" || rawPair !== tick.asset ||
+        rawPrice !== tick.price || rawTime !== tick.observed_at_ms) {
+      fail(`ticks line ${line}: outer tick fields do not match exact raw XGlobal payload`);
+    }
     if (tick.received_at_ms < tick.observed_at_ms ||
         tick.received_at_ms - tick.observed_at_ms > MAX_TICK_AGE_MS) {
       fail(`ticks line ${line}: stale tick or receive clock precedes observation`);

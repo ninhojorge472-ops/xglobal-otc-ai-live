@@ -52,6 +52,16 @@ for await (const line of rl) {
       sha256(tick.raw_payload) !== tick.payload_sha256.toLowerCase()) {
     throw new Error(`Line ${lineNo}: invalid price or raw-payload SHA-256 mismatch`);
   }
+  let rawMessage;
+  try { rawMessage = JSON.parse(tick.raw_payload); }
+  catch { throw new Error(`Line ${lineNo}: raw payload is not valid JSON`); }
+  const rawPair = String(rawMessage?.payload?.pair || "").trim().toUpperCase();
+  const rawPrice = Number(rawMessage?.payload?.closePrice);
+  const rawTime = Number(rawMessage?.payload?.time);
+  if (rawMessage?.event !== "symbol.price.update" || rawPair !== tick.asset ||
+      rawPrice !== tick.price || rawTime !== tick.observed_at_ms) {
+    throw new Error(`Line ${lineNo}: outer tick fields do not match exact raw XGlobal payload`);
+  }
   const previous = lastTimeByAsset.get(tick.asset) || 0;
   if (tick.observed_at_ms <= previous) throw new Error(`Line ${lineNo}: non-monotonic tick chronology`);
   lastTimeByAsset.set(tick.asset, tick.observed_at_ms);
