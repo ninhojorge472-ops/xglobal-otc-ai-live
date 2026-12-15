@@ -6,8 +6,8 @@ This repository is a read-only market monitor. Passing transport checks does not
 
 - [x] Fixed ten-symbol OTC allowlist is enforced by the Worker and frontend.
 - [x] Direct XGlobal WebSocket diagnostics: DNS, TLS, matching subscription ACK, and fresh first tick.
-- [x] Latest completed branch universe probe tested all ten allowlisted symbols successfully (run 49590253106).
-- [x] Worker/frontend/helper syntax and Wrangler dry-run passed; candle clock boundary tests passed for M1, M5, M15, M30, and H1 (run 49590254994).
+- [x] Latest direct XGlobal probe on HEAD `d6fa9109833c6ea425d3bc00143eeb98e2494261` confirmed matching ACK and fresh first tick for all ten allowlisted symbols (10/10 jobs; run 49593160738).
+- [x] Worker/frontend/helper syntax and Wrangler dry-run passed; all 5 deterministic candle-clock tests passed for M1, M5, M15, M30, and H1 on current HEAD (run 49593160831).
 - [x] Browser E2E workflow contains matching ACK/tick, asset switching, reconnection, mobile overflow, fail-closed ACK timeout, and branch-local candle helper coverage. The newest E2E run is still pending/in progress; do not count it as passed yet.
 - [x] Candle state is based on elapsed wall-clock interval, not merely the arrival of a later bucket; close-boundary logic is isolated and unit-tested for all five supported intervals.
 - [x] In-memory ticks/candles for the selected asset are preserved across transient reconnects; changing the asset clears the prior asset buffer. This remains session-only and is not durable storage.
@@ -17,8 +17,8 @@ This repository is a read-only market monitor. Passing transport checks does not
 
 ## Still required before a production release
 
-- [ ] Complete the latest Preview/browser E2E run and resolve any failures. Current newest run: 49592046121; it includes a guarded fallback to a previously successful Preview only when the Worker source/config are byte-for-byte unchanged since that deployed commit.
-- [ ] Complete the 60-minute read-only feed soak with reconnect, stale-feed, gap, and per-symbol evidence. Workflow `.github/workflows/xglobal-soak.yml` is running as run `49591281853`; no soak result is claimed until it finishes. A short CI probe is not a soak test.
+- [x] Current Preview/browser E2E completed successfully on HEAD `d6fa9109833c6ea425d3bc00143eeb98e2494261` (run 49593161137). Keep this as a Preview result only; it is not production approval.
+- [ ] Complete the 60-minute read-only feed soak with reconnect, stale-feed, gap, and per-symbol evidence. Workflow `.github/workflows/xglobal-soak.yml` remains run `49591281853`; at last check it was still running. No soak result is claimed until it finishes. A short CI probe is not a soak test.
 - [ ] Validate M1, M5, M15, M30, and H1 candle boundaries over their actual elapsed durations, including sparse ticks, gaps, reconnects, and session boundaries. UI button activation alone is not certification.
 - [ ] Implement a durable, append-only PAPER ledger with idempotent event IDs, source timestamps, model/version hashes, asset/timeframe, entry/expiry rules, payout, settlement result, and audit trail. The data contract/evaluator exist, but no persistent ledger is connected. Do not write to protected operational or historical databases.
 - [ ] Implement a deterministic settlement/replay harness using only observed XGlobal data; reject missing, stale, duplicated, out-of-order, or synthetic observations.
@@ -34,6 +34,6 @@ This repository is a read-only market monitor. Passing transport checks does not
 - External data fallbacks, synthetic market data, paid services, or changes to protected databases.
 - Merging the draft PR or changing the production deployment.
 
-## Current interpretation
+## Latest verified evidence (15 Dec 2026)\n\n- The 10-symbol probe, syntax/Wrangler/time tests, and Preview browser E2E are all green on the latest branch HEAD.\n- The 60-minute soak is a separate, older-commit observation and has not yet produced a final result.\n- These checks establish transport and UI behavior only; they do not establish prediction accuracy, durable auditability, profitability, or permission to trade.\n\n## Current interpretation
 
 A successful connection proves that the public feed can be reached and that a matching subscription ACK and fresh tick were observed during that probe. It does not prove continuous availability, complete candle history, predictive edge, profitability, or permission to trade.
