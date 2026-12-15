@@ -40,7 +40,7 @@ function summarize(rows, minSample, familySize = 1) {
       records: rows.length, wins, losses, ties, decisive,
       accuracy: null, wilson_95_lower: null, bonferroni_wilson_lower: null, brier: null,
       ece_10_bins: null, realized_roi_per_decisive_trade: null,
-      mean_predicted_ev: null, min_sample: minSample,
+      mean_predicted_ev: null, min_sample: minSample, multiple_testing_family_size: familySize,
       candidate_80pct_gate_pass: false
     };
   }
@@ -91,13 +91,18 @@ function summarize(rows, minSample, familySize = 1) {
   const predictedEv = decisiveRows.reduce((sum, row) =>
     sum + row.predicted_probability * row.payout - (1 - row.predicted_probability), 0) / decisive;
   const roi = realizedNet / decisive;
-  const lower = wilsonLowerBound(wins, decisive);
-  const pass = decisive >= minSample && lower >= 0.80 && roi > 0 && predictedEv > 0;
+  const lower = wilsonLowerBound(wins, decisive, inverseNormalCdf(1 - ALPHA_FAMILY / 2));
+  const adjustedAlpha = ALPHA_FAMILY / familySize;
+  const adjustedZ = inverseNormalCdf(1 - adjustedAlpha);
+  const adjustedLower = wilsonLowerBound(wins, decisive, adjustedZ);
+  const pass = decisive >= minSample && adjustedLower >= 0.80 && roi > 0 && predictedEv > 0;
 
   return {
     records: rows.length, wins, losses, ties, decisive,
     accuracy,
     wilson_95_lower: lower,
+    bonferroni_wilson_lower: adjustedLower,
+    multiple_testing_family_size: familySize,
     brier,
     ece_10_bins: ece,
     calibration_bins: calibrationBins,
@@ -198,9 +203,10 @@ for (const row of rows) {
   if (!groups.has(key)) groups.set(key, []);
   groups.get(key).push(row);
 }
+const familySize = groups.size;
 const grouped = Array.from(groups.entries()).map(([key, groupRows]) => ({
   key,
-  ...summarize(groupRows, minSample)
+  ...summarize(groupRows, minSample, familySize)
 }));
 const overall = summarize(rows, minSample);
 const exploratoryGroupsPassing = grouped.filter(group => group.candidate_80pct_gate_pass).length;
@@ -211,8 +217,9 @@ console.log(JSON.stringify({
   independent_review_required: true,
   candidate_groups_meeting_bonferroni_adjusted_gate: exploratoryGroupsPassing,
   certification_eligible: false,
-  multiple_testing_adjustment: "NOT_APPLIED",
-  note: "Per-group 80% gates are exploratory only. No multiple-testing correction or independent review is applied here; this evaluator cannot certify a model, authorize live execution, or turn missing data into a signal.",
+  multiple_testing_adjustment: "BONFERRONI_ONE_SIDED_WILSON_95_PERCENT",
+  multiple_testing_family_size: familySize,
+  note: "The 80% candidate gate uses a Bonferroni-adjusted one-sided Wilson lower bound across observed asset/timeframe/model groups. This is a conservative screening aid, not certification: the OOS family must be preregistered and protected, and independent review remains mandatory. This evaluator cannot authorize live execution or turn missing data into a signal.",
   input_file: input,
   total_records: rows.length,
   overall,
