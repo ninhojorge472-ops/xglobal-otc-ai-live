@@ -5,6 +5,7 @@
  * This tool creates no market data, signals, trades, or orders.
  */
 import fs from "node:fs";
+import { createHash } from "node:crypto";
 
 const ALLOWED_ASSETS = new Set([
   "ADAUSDT.OTC", "BTCUSDT.OTC", "ETHUSDT.OTC", "SOLUSDT.OTC",
@@ -58,6 +59,13 @@ function validateTicks(rows) {
     if (!Number.isFinite(tick.price) || tick.price <= 0) fail(`ticks line ${line}: invalid price`);
     if (typeof tick.payload_sha256 !== "string" || !/^[a-f0-9]{64}$/i.test(tick.payload_sha256)) {
       fail(`ticks line ${line}: missing raw payload SHA-256`);
+    }
+    if (typeof tick.raw_payload !== "string" || !tick.raw_payload.length) {
+      fail(`ticks line ${line}: missing exact raw WebSocket payload bytes`);
+    }
+    const calculatedPayloadHash = createHash("sha256").update(tick.raw_payload, "utf8").digest("hex");
+    if (calculatedPayloadHash !== tick.payload_sha256.toLowerCase()) {
+      fail(`ticks line ${line}: raw payload SHA-256 mismatch`);
     }
     if (tick.received_at_ms < tick.observed_at_ms ||
         tick.received_at_ms - tick.observed_at_ms > MAX_TICK_AGE_MS) {
