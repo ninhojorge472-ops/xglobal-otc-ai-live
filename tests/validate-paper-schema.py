@@ -62,4 +62,10 @@ signal_columns = {
 if not {"entry_payload_sha256", "exit_payload_sha256"}.issubset(signal_columns):
     raise SystemExit("Settlement rows must retain both source payload SHA-256 values")
 
+tick_columns = {
+    row[1] for row in connection.execute("PRAGMA table_info(paper_source_ticks)")
+}
+if "raw_payload" not in tick_columns:
+    raise SystemExit("Source tick store must retain exact raw WebSocket payload bytes")
+
 print("PAPER_SCHEMA_SQLITE_VALID: tables, indexes, foreign keys, and append-only triggers and settlement payload digest links parsed.")
