@@ -127,7 +127,10 @@ function loadPreregistration(path) {
   if (typeof manifest.preregistration_id !== "string" || !manifest.preregistration_id.trim()) {
     fail("Preregistration manifest requires preregistration_id");
   }
-  if (typeof manifest.protocol_version !== "string" || !manifest.protocol_version.trim()) {\n    fail("Preregistration manifest requires protocol_version");\n  }\n  if (!Number.isSafeInteger(manifest.registered_at_ms) ||
+  if (typeof manifest.protocol_version !== "string" || !manifest.protocol_version.trim()) {
+    fail("Preregistration manifest requires protocol_version");
+  }
+  if (!Number.isSafeInteger(manifest.registered_at_ms) ||
       !Number.isSafeInteger(manifest.oos_start_ms) ||
       !Number.isSafeInteger(manifest.oos_end_ms) ||
       !(manifest.registered_at_ms > 0 &&
