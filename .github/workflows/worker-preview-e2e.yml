@@ -179,7 +179,35 @@ jobs:
             const page = await browser.newPage();
             const pageErrors = [];
             const consoleErrors = [];
-            const stream = { opened: false, ack: false, validTick: false, closed: false };
+            const stream = { opened: false, closed: false };
+            // Observe the same browser WebSocket message events consumed by app.js.
+            await page.addInitScript(() => {
+              const NativeWebSocket = window.WebSocket;
+              window.__titanStreamEvidence = { ack: false, validTick: false };
+              window.WebSocket = class TitanObservedWebSocket extends NativeWebSocket {
+                constructor(...args) {
+                  super(...args);
+                  this.addEventListener("message", event => {
+                    let message;
+                    try { message = JSON.parse(String(event.data)); } catch { return; }
+                    if (message?.type === "subscribed" &&
+                        String(message.ticker || "").trim().toUpperCase() === "BTCUSDT.OTC") {
+                      window.__titanStreamEvidence.ack = true;
+                    }
+                    if (message?.event === "symbol.price.update" &&
+                        String(message.payload?.pair || "").trim().toUpperCase() === "BTCUSDT.OTC") {
+                      const price = Number(message.payload.closePrice);
+                      const time = Number(message.payload.time);
+                      const age = Date.now() - time;
+                      if (Number.isFinite(price) && price > 0 && Number.isFinite(time) &&
+                          time >= 1e12 && age >= -120000 && age <= 25000) {
+                        window.__titanStreamEvidence.validTick = true;
+                      }
+                    }
+                  });
+                }
+              };
+            });
             page.on("pageerror", error => pageErrors.push(error.message));
             page.on("console", message => {
               if (message.type() === "error") consoleErrors.push(message.text());
@@ -189,23 +217,6 @@ jobs:
               try { parsedUrl = new URL(socket.url()); } catch { return; }
               if (parsedUrl.pathname !== "/stream") return;
               stream.opened = true;
-              // Playwright emits the frame payload itself (string or Buffer), not
-              // an object with a nested .payload property.
-              socket.on("framereceived", payload => {
-                const raw = Buffer.isBuffer(payload) ? payload.toString("utf8") : String(payload);
-                let message;
-                try { message = JSON.parse(raw); } catch { return; }
-                if (message?.type === "subscribed" && String(message.ticker || "").toUpperCase() === symbol) {
-                  stream.ack = true;
-                }
-                if (message?.event === "symbol.price.update" && message.payload?.pair === symbol) {
-                  const price = Number(message.payload.closePrice);
-                  const time = Number(message.payload.time);
-                  const age = Date.now() - time;
-                  if (Number.isFinite(price) && price > 0 && Number.isFinite(time) &&
-                      time >= 1e12 && age >= -120000 && age <= 25000) stream.validTick = true;
-                }
-              });
               socket.on("close", () => { stream.closed = true; });
             });
 
@@ -281,9 +292,10 @@ jobs:
               horizontalOverflow: document.documentElement.scrollWidth > window.innerWidth,
               chartWidth: Math.round(document.querySelector(".chart-area")?.getBoundingClientRect().width || 0)
             }));
-            console.log(JSON.stringify({ stage: "BROWSER_E2E", stream, switchedToBtc, closedM1Observed, ui, mobile, pageErrors, consoleErrors }));
+            const browserEvidence = await page.evaluate(() => window.__titanStreamEvidence || null);
+            console.log(JSON.stringify({ stage: "BROWSER_E2E", stream, browserEvidence, switchedToBtc, closedM1Observed, ui, mobile, pageErrors, consoleErrors }));
 
-            if (!stream.opened || !stream.ack || !stream.validTick) {
+            if (!stream.opened || !browserEvidence?.ack || !browserEvidence?.validTick) {
               throw new Error("Browser did not independently observe the matching XGlobal ACK and a fresh valid tick on /stream.");
             }
             if (ui.status !== "Recebendo cotações XGlobal" || ui.metric !== "TICKS AO VIVO") {
