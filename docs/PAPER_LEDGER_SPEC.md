@@ -14,7 +14,7 @@ A standalone SQLite/D1-compatible schema draft is in `backend/cloudflare/migrati
 
 ## Required JSONL record
 
-One line represents one actually issued directional PAPER signal after it has settled. The evaluator rejects records that are not explicitly out-of-sample. It also requires the locked preregistration manifest and verifies every row's preregistration ID, prediction/settlement window, and membership in the complete declared hypothesis family. The Bonferroni family size is taken from that manifest, including hypotheses with no observed records; it is not inferred only from groups that happened to produce trades.
+One line represents one actually issued directional PAPER signal after it has settled. The evaluator rejects records that are not explicitly out-of-sample. It also requires the locked preregistration manifest and verifies every row's preregistration ID, prediction/settlement window, and membership in the complete declared hypothesis family. It rejects a new signal for the same asset/timeframe/model hypothesis if the prior signal has not yet settled, preventing overlapping unresolved trades from being counted as independent observations. The Bonferroni family size is taken from that manifest, including hypotheses with no observed records; it is not inferred only from groups that happened to produce trades.
 
 Required fields:
 
@@ -67,7 +67,7 @@ node scripts/evaluate-paper-ledger.mjs /path/to/actual-oos-ledger.jsonl /path/to
 
 - A Bonferroni-adjusted per-group gate is still exploratory only; the script does not certify a model.
 - Bonferroni family-wise adjustment uses the complete preregistered family size, including hypotheses with no observed rows. This does not replace preregistration, protection of an untouched OOS family, or independent statistical review; data-dependent group definitions and repeated peeking can still invalidate inference.
-- An untouched OOS partition must be preregistered and protected from tuning.
+- OOS signals within one hypothesis family must be sequential and non-overlapping at settlement; this reduces dependence but does not prove statistical independence. An untouched OOS partition must be preregistered and protected from tuning.
 - Missing records, stale ticks, duplicate event IDs, invalid timestamps, synthetic rows, non-XGlobal rows, and price/outcome inconsistencies are rejected.
 - A successful report does not prove future profitability and does not authorize live execution.
 - Keep `NOT_CERTIFIED`, `PAPER_ONLY`, `SHADOW_ONLY`, zero real orders, and disabled live execution until independent certification and explicit approval.
