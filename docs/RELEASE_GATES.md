@@ -16,8 +16,8 @@ This repository is a read-only market monitor. Passing transport checks does not
 
 ## Still required before a production release
 
-- [ ] Complete the latest Preview/browser E2E run and resolve any failures. Current newest run: 49590624656; the Cloudflare Preview row was still marked Building at the last inspection.
-- [ ] Run a sustained read-only feed soak (at least 60 minutes) with reconnect, stale-feed, gap, and per-symbol evidence. A short CI probe is not a soak test.
+- [ ] Complete the latest Preview/browser E2E run and resolve any failures. Current newest run: 49591305628; Cloudflare Preview `4d05316f` was confirmed Deployed for Worker source unchanged since commit `698ec48`.
+- [ ] Complete the 60-minute read-only feed soak with reconnect, stale-feed, gap, and per-symbol evidence. Workflow `.github/workflows/xglobal-soak.yml` is running as run `49591281853`; no soak result is claimed until it finishes. A short CI probe is not a soak test.
 - [ ] Validate M1, M5, M15, M30, and H1 candle boundaries over their actual elapsed durations, including sparse ticks, gaps, reconnects, and session boundaries. UI button activation alone is not certification.
 - [ ] Define and implement a durable, append-only PAPER ledger with idempotent event IDs, source timestamps, model/version hashes, asset/timeframe, entry/expiry rules, payout, settlement result, and audit trail. Do not write to protected operational or historical databases.
 - [ ] Implement a deterministic settlement/replay harness using only observed XGlobal data; reject missing, stale, duplicated, out-of-order, or synthetic observations.
