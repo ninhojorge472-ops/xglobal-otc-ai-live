@@ -312,6 +312,18 @@ jobs:
               return states.includes("CLOSED") && states.includes("FORMING");
             }, null, { timeout: 90000 });
             const closedM1Observed = true;
+            const candleTimingEvidence = await page.evaluate(() => {
+              const now = Date.now();
+              return Array.from(document.querySelectorAll("#live-candles rect[data-candle-time]")).map(node => {
+                const start = Number(node.getAttribute("data-candle-time"));
+                const actual = node.getAttribute("data-candle-state");
+                const expected = start + 60000 <= now ? "CLOSED" : "FORMING";
+                return { start, actual, expected, matches: actual === expected };
+              });
+            });
+            if (!candleTimingEvidence.length || candleTimingEvidence.some(x => !x.matches)) {
+              throw new Error("M1 candle states do not match elapsed wall-clock intervals.");
+            }
 
             // Verify asset switching discards the prior chart and accepts only the new asset.
             await page.locator("#asset-select").selectOption("BTCUSDT.OTC");
@@ -385,7 +397,7 @@ jobs:
               chartWidth: Math.round(document.querySelector(".chart-area")?.getBoundingClientRect().width || 0)
             }));
             const browserEvidence = await page.evaluate(() => window.__titanStreamEvidence || null);
-            console.log(JSON.stringify({ stage: "BROWSER_E2E", stream, browserEvidence, reconnectEvidence, switchedToBtc, closedM1Observed, ui, mobile, pageErrors, consoleErrors }));
+            console.log(JSON.stringify({ stage: "BROWSER_E2E", stream, browserEvidence, reconnectEvidence, switchedToBtc, closedM1Observed, candleTimingEvidence, ui, mobile, pageErrors, consoleErrors }));
 
             if (!stream.opened || !browserEvidence?.ack || !browserEvidence?.validTick) {
               throw new Error("Browser did not independently observe the matching XGlobal ACK and a fresh valid tick on /stream.");
