@@ -19,7 +19,8 @@ This repository is a read-only market monitor. Passing transport checks does not
 
 ## Still required before a production release
 
-- [x] Current Preview/browser E2E completed successfully on HEAD `d6fa9109833c6ea425d3bc00143eeb98e2494261` (run 49593161137). Keep this as a Preview result only; it is not production approval.
+- [x] Preview/browser E2E completed successfully for Worker source HEAD `d6fa9109833c6ea425d3bc00143eeb98e2494261` (run 49593161137). Keep this as a Preview result only; it is not production approval.
+- [ ] Revalidate the corrected fallback when Cloudflare marks a no-Worker-change commit `Skipped`; latest E2E run `49598332140` is queued. Fallback is allowed only after exact Worker source/config parity and commit ancestry checks.
 - [ ] Complete the 60-minute read-only feed soak with reconnect, stale-feed, gap, and per-symbol evidence. Workflow `.github/workflows/xglobal-soak.yml` remains run `49591281853`; at last check it was still running. No soak result is claimed until it finishes. A short CI probe is not a soak test.
 - [ ] Validate M1, M5, M15, M30, and H1 candle boundaries over their actual elapsed durations, including sparse ticks, gaps, reconnects, and session boundaries. UI button activation alone is not certification.
 - [ ] Provision and secure a separate zero-cost persistent PAPER database, review/apply `backend/cloudflare/migrations/paper-ledger-schema.sql`, and connect an authenticated, append-only write path. The schema draft and offline evaluator exist, but no database is provisioned or connected. Do not write to protected operational or historical databases.
