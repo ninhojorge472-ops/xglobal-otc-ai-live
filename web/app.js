@@ -18,6 +18,7 @@ let tickHistory = [];
 let selectedTimeframeMinutes = 1;
 let lastAcceptedEventTime = 0;
 let candleCloseTimer = null;
+let historyAsset = null;
 
 function setConnection(title, detail, metric, healthy = false) {
   document.querySelector("#connection-title").textContent = title;
@@ -238,22 +239,30 @@ function connectPassiveStream(asset) {
     previous.close(1000, "Selected asset changed");
   }
 
-  tickCount = 0;
-  tickHistory = [];
-  if (candleCloseTimer) { clearTimeout(candleCloseTimer); candleCloseTimer = null; }
-  lastAcceptedEventTime = 0;
+  const assetChanged = historyAsset !== asset;
+  if (assetChanged) {
+    historyAsset = asset;
+    tickCount = 0;
+    tickHistory = [];
+    lastAcceptedEventTime = 0;
+    if (candleCloseTimer) { clearTimeout(candleCloseTimer); candleCloseTimer = null; }
+    const oldChart = document.querySelector("#live-candles");
+    if (oldChart) oldChart.remove();
+    document.querySelector(".chart-empty").hidden = false;
+    document.querySelector(".data-integrity").innerHTML = '<span class="tiny-red-dot"></span> Aguardando ticks reais';
+    lastPrice = null;
+    document.querySelector(".chart-price strong").textContent = "—";
+    document.querySelector(".chart-change strong").textContent = "—";
+    document.querySelector(".chart-empty strong").textContent = "Aguardando dados reais";
+    document.querySelector(".chart-empty p").textContent = "Conectando ao fluxo público da XGlobal.";
+    document.querySelector(".empty-state-label").textContent = "AGUARDANDO ACK E TICKS";
+  } else if (tickHistory.length) {
+    document.querySelector(".chart-empty").hidden = true;
+    document.querySelector(".chart-empty p").textContent = "Reconectando; candles exibidos são apenas o histórico observado nesta sessão.";
+  }
   lastValidTickAt = 0;
-  const oldChart = document.querySelector("#live-candles"); if (oldChart) oldChart.remove();
-  document.querySelector(".chart-empty").hidden = false;
-  document.querySelector(".data-integrity").innerHTML = '<span class="tiny-red-dot"></span> Aguardando ticks reais';
   lastMessageAt = Date.now();
-  lastPrice = null;
   updateFeedStatus(asset, "Conectando");
-  document.querySelector(".chart-price strong").textContent = "—";
-  document.querySelector(".chart-change strong").textContent = "—";
-  document.querySelector(".chart-empty strong").textContent = "Aguardando dados reais";
-  document.querySelector(".chart-empty p").textContent = "Conectando ao fluxo público da XGlobal.";
-  document.querySelector(".empty-state-label").textContent = "AGUARDANDO ACK E TICKS";
 
   const wsBase = API_BASE.replace(/^https:/, "wss:").replace(/^http:/, "ws:");
   const socket = new WebSocket(`${wsBase}/stream?symbol=${encodeURIComponent(asset)}`);
