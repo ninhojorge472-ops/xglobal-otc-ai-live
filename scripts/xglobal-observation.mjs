@@ -93,7 +93,7 @@ function connect(state) {
     const age = now - timestamp;
     if (!Number.isFinite(price) || price <= 0 ||
         !Number.isFinite(timestamp) || timestamp < 1e12 ||
-        age < -120_000 || age > 25_000 ||
+        age < 0 || age > 25_000 ||
         timestamp < state.lastEventTime) return;
 
     if (state.lastTickAt) {
