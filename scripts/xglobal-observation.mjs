@@ -29,14 +29,27 @@ const states = symbols.map(symbol => ({
   lastTickAt: 0, lastEventTime: 0, maxTickGapMs: 0,
   openedAt: 0, acknowledgedAt: 0, socket: null,
   ackTimer: null, reconnectTimer: null, watchdog: null,
-  lastMessageAt: 0, stopped: false
+  lastMessageAt: 0, stopped: false,
+  closeEvents: [], lastCloseRequest: null
 }));
+
+function requestClose(state, ws, code, reason, source) {
+  if (state.socket !== ws) return;
+  if (state.lastCloseRequest?.connection === state.opens) return;
+  state.lastCloseRequest = {
+    connection: state.opens,
+    requested_at: new Date().toISOString(),
+    code, reason, source
+  };
+  ws.close(code, reason);
+}
 
 function connect(state) {
   if (state.stopped || Date.now() >= deadline) return;
   const ws = new WebSocket(wsUrl);
   state.socket = ws;
   state.opens += 1;
+  const connectionNumber = state.opens;
   state.openedAt = Date.now();
   state.acknowledgedAt = 0;
   state.lastMessageAt = state.openedAt;
@@ -47,12 +60,12 @@ function connect(state) {
     try {
       ws.send(JSON.stringify({ event: "subscribe", pair: state.symbol }));
     } catch {
-      ws.close(4003, "Subscription send failed");
+      requestClose(state, ws, 4003, "Subscription send failed", "subscription_send_failed");
       return;
     }
     state.ackTimer = setTimeout(() => {
       if (!acknowledgedThisConnection && ws.readyState === WebSocket.OPEN) {
-        ws.close(4002, "Subscription ACK timeout");
+        requestClose(state, ws, 4002, "Subscription ACK timeout", "ack_timeout");
       }
     }, 15_000);
   });
@@ -122,11 +135,33 @@ function connect(state) {
   });
 
   ws.addEventListener("error", () => {});
-  ws.addEventListener("close", () => {
+  ws.addEventListener("close", event => {
     if (state.socket !== ws) return;
     state.socket = null;
     if (state.ackTimer) clearTimeout(state.ackTimer);
     state.ackTimer = null;
+
+    const localRequest =
+      state.lastCloseRequest?.connection === connectionNumber
+        ? state.lastCloseRequest
+        : null;
+    const diagnostic = {
+      at: new Date().toISOString(),
+      symbol: state.symbol,
+      connection: connectionNumber,
+      code: event.code,
+      reason: event.reason,
+      wasClean: event.wasClean,
+      acknowledged: acknowledgedThisConnection,
+      localRequest
+    };
+    state.closeEvents.push(diagnostic);
+    if (state.closeEvents.length > 20) state.closeEvents.shift();
+    console.log(JSON.stringify({
+      stage: "WEBSOCKET_CLOSE_DIAGNOSTIC",
+      ...diagnostic
+    }));
+
     if (state.stopped || Date.now() >= deadline) return;
     state.reconnects += 1;
     const delay = Math.min(30_000, 1500 * (2 ** Math.min(8, state.reconnects - 1)));
@@ -142,13 +177,13 @@ const watchdog = setInterval(() => {
     const ws = state.socket;
     if (!ws || ws.readyState !== WebSocket.OPEN) continue;
     if (now - state.lastMessageAt > 45_000) {
-      ws.close(4000, "Upstream heartbeat timeout");
+      requestClose(state, ws, 4000, "Upstream heartbeat timeout", "heartbeat_watchdog");
       continue;
     }
     const marketBaseline = Math.max(state.lastTickAt, state.acknowledgedAt);
     if (state.acknowledgedAt && now - marketBaseline > 45_000) {
       state.stalePeriods += 1;
-      ws.close(4004, "No fresh market tick for 45 seconds");
+      requestClose(state, ws, 4004, "No fresh market tick for 45 seconds", "market_tick_watchdog");
     }
   }
 }, 5_000);
@@ -174,7 +209,11 @@ for (const state of states) {
   state.stopped = true;
   if (state.ackTimer) clearTimeout(state.ackTimer);
   if (state.reconnectTimer) clearTimeout(state.reconnectTimer);
-  try { state.socket?.close(1000, "Read-only soak completed"); } catch {}
+  try {
+    if (state.socket) {
+      requestClose(state, state.socket, 1000, "Read-only soak completed", "soak_shutdown");
+    }
+  } catch {}
 }
 await new Promise(resolve => setTimeout(resolve, 1500));
 await new Promise((resolve, reject) => {
@@ -207,6 +246,7 @@ const summary = {
     valid_ticks: s.validTicks, reconnects: s.reconnects,
     stale_periods: s.stalePeriods, market_gaps: s.marketGaps,
     max_tick_gap_ms: s.maxTickGapMs,
+      close_events: s.closeEvents,
     first_tick_observed: s.validTicks > 0
   }))
 };
