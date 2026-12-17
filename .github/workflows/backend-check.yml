@@ -52,6 +52,8 @@ jobs:
           node --check scripts/audit-release-gates.mjs
       - name: Test statistical confidence and multiple-testing primitives
         run: node --test tests/statistics.test.mjs
+      - name: Test PAPER ledger evaluator integration and fail-closed validation
+        run: node --test tests/evaluate-paper-ledger.integration.test.mjs
       - name: Run static fail-closed production release audit
         run: node scripts/audit-release-gates.mjs
       - name: Validate isolated PAPER SQLite/D1 schema without market fixtures

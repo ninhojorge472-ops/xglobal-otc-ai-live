@@ -176,6 +176,7 @@ function loadPreregistration(path) {
     manifest,
     family,
     baselineByHypothesis,
+    maxEceByHypothesis,
     sha256: createHash("sha256").update(raw).digest("hex")
   };
 }
