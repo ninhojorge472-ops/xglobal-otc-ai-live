@@ -15,3 +15,11 @@ tag = "v1"
 new_sqlite_classes = ["StreamBridge"]
 
 [previews]
+
+[previews.vars]
+XGLOBAL_WS_URL = "wss://symbol-ws.mybrokerdev.com/ws"
+XGLOBAL_SLOT = "mybroker-8"
+
+[[previews.durable_objects.bindings]]
+name = "STREAM_BRIDGE"
+class_name = "StreamBridge"

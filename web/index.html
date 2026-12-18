@@ -4,41 +4,45 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#0b1014">
-    <meta name="description" content="Painel auditável de monitoramento OTC em modo somente simulação.">
-    <title>XGlobal AI — Monitor OTC</title>
+    <meta name="description" content="TITAN VISION AI — painel auditável de monitoramento XGlobal OTC em modo somente simulação (PAPER).">
+    <meta name="application-name" content="TITAN VISION AI">
+    <title>TITAN VISION AI</title>
+    <link rel="icon" href="data:,">
     <link rel="stylesheet" href="./app.css">
   </head>
   <body>
     <div class="app-shell">
       <aside class="sidebar">
-        <a class="brand" href="./" aria-label="XGlobal AI, início">
-          <span class="brand-mark">x<span>g</span></span>
-          <span class="brand-name">xglobal<span>ai</span></span>
+        <a class="brand" href="./" aria-label="TITAN VISION AI, início">
+          <span class="brand-mark">T<span>v</span></span>
+          <span class="brand-name">TITAN <span>VISION AI</span></span>
         </a>
         <div class="workspace-label">WORKSPACE</div>
         <nav class="navigation" aria-label="Navegação principal">
           <a class="nav-item active" href="#overview"><span class="nav-icon">◫</span> Visão geral</a>
           <a class="nav-item disabled" aria-disabled="true"><span class="nav-icon">⌁</span> Mercados <span class="nav-soon">—</span></a>
-          <a class="nav-item disabled" aria-disabled="true"><span class="nav-icon">◷</span> Histórico <span class="nav-soon">—</span></a>
+          <a class="nav-item" href="#historico" id="nav-history"><span class="nav-icon">◷</span> Histórico</a>
           <a class="nav-item disabled" aria-disabled="true"><span class="nav-icon">⌘</span> Auditoria <span class="nav-soon">—</span></a>
         </nav>
         <div class="sidebar-spacer"></div>
         <div class="sidebar-note">
           <span class="note-icon">i</span>
-          <p>Handshake testado. Aguardando assinatura e ticks reais da XGlobal.</p>
+          <p>Feed público XGlobal · somente leitura e modo sombra.</p>
         </div>
         <div class="profile">
           <div class="avatar">AI</div>
-          <div><strong>Monitor OTC</strong><small>Modo seguro</small></div>
+          <div><strong>TITAN VISION AI</strong><small>Modo seguro · PAPER</small></div>
           <span class="profile-menu">···</span>
         </div>
       </aside>
 
       <main class="main-content" id="overview">
         <header class="topbar">
-          <div class="breadcrumb">Workspace <span>/</span> <strong>Visão geral</strong></div>
+          <div class="breadcrumb"><span class="brand-inline">TITAN VISION AI</span> <span>/</span> <strong id="breadcrumb-view">Visão geral</strong></div>
           <div class="topbar-right">
             <div class="safe-pill"><span></span> PAPER ONLY</div>
+            <div class="safe-pill safe-pill-extra">XGLOBAL ONLY</div>
+            <div class="safe-pill safe-pill-extra">REAL_ORDERS=0</div>
             <div class="date-label" id="local-clock">—</div>
           </div>
         </header>
@@ -47,7 +51,7 @@
           <section class="page-heading">
             <div>
               <div class="eyebrow"><span class="eyebrow-dot"></span> MONITORAMENTO DE MERCADO</div>
-              <h1>Visão geral</h1>
+              <h1 id="page-title">TITAN VISION AI · Visão geral</h1>
               <p class="subtitle">Análise OTC com prioridade em evidência, integridade e controle de risco.</p>
             </div>
             <div class="connection-badge" id="connection-badge">
@@ -61,7 +65,7 @@
             <article class="metric-card">
               <div class="metric-top"><span>STATUS DA CONEXÃO</span><span class="metric-icon muted-icon">⌁</span></div>
               <div class="metric-value"><span class="value-dot red"></span><span id="connection-metric">Offline</span></div>
-              <div class="metric-foot">XGlobal · sem dados ao vivo</div>
+              <div class="metric-foot">XGlobal · aguardando ticks</div>
             </article>
             <article class="metric-card">
               <div class="metric-top"><span>MODELO ATIVO</span><span class="metric-icon">✳</span></div>
@@ -90,13 +94,14 @@
                 <div class="chart-controls">
                   <label class="sr-only" for="asset-select">Ativo</label>
                   <select id="asset-select" aria-label="Selecionar ativo"></select>
-                  <div class="timeframe-select" aria-label="Período"><button class="selected" disabled>1m</button><button disabled>5m</button><button disabled>15m</button></div>
+                  <div class="timeframe-select" role="group" aria-label="Período"><button class="selected" data-timeframe="1" aria-pressed="true">1m</button><button data-timeframe="5" aria-pressed="false">5m</button><button data-timeframe="15" aria-pressed="false">15m</button><button data-timeframe="30" aria-pressed="false">30m</button><button data-timeframe="60" aria-pressed="false">1h</button></div>
                 </div>
               </div>
               <div class="chart-toolbar">
                 <span class="asset-label" id="chart-asset">—</span>
                 <span class="chart-price">Último preço <strong>—</strong></span>
                 <span class="chart-change">Ticks recebidos <strong>—</strong></span>
+                <span class="chart-history" id="chart-history-status">Histórico REST: aguardando</span>
               </div>
               <div class="chart-area" role="img" aria-label="Gráfico indisponível porque não há dados de mercado conectados">
                 <div class="chart-empty">
@@ -108,7 +113,7 @@
                 <div class="chart-y-axis"><span>—</span><span>—</span><span>—</span><span>—</span></div>
                 <div class="chart-x-axis"><span>—</span><span>—</span><span>—</span><span>—</span></div>
               </div>
-              <div class="chart-footer"><span><i class="legend-dot"></i> Candles</span><span class="data-integrity"><span class="tiny-red-dot"></span> Integridade dos dados: indisponível</span></div>
+              <div class="chart-footer"><span><i class="legend-dot"></i> Candles reais XGlobal (REST + ticks ao vivo)</span><span class="data-integrity"><span class="tiny-red-dot"></span> Aguardando ticks reais</span></div>
             </article>
 
             <article class="panel signal-panel">
@@ -118,17 +123,17 @@
               </div>
               <div class="signal-body">
                 <div class="wait-symbol">—</div>
-                <div class="wait-title">AGUARDAR</div>
+                <div class="wait-title" id="signal-decision">AGUARDAR</div>
                 <p class="wait-copy">Evidência insuficiente para emitir um sinal.</p>
                 <div class="confidence-card">
-                  <div class="confidence-head"><span>Probabilidade</span><span>—</span></div>
+                  <div class="confidence-head"><span>Probabilidade</span><span id="signal-probability">Não certificada</span></div>
                   <div class="confidence-track"><span></span></div>
                   <div class="confidence-legend"><span>COMPRA <b>—</b></span><span>VENDA <b>—</b></span></div>
                 </div>
                 <div class="signal-details">
-                  <div><span>Confiança</span><strong>Indisponível</strong></div>
+                  <div><span>Confiança</span><strong id="signal-confidence">Indisponível — sem certificação OOS</strong></div>
                   <div><span>Consenso dos modelos</span><strong>Indisponível</strong></div>
-                  <div><span>Horizonte</span><strong>—</strong></div>
+                  <div><span>Dados</span><strong id="signal-data-state">Aguardando conexão</strong></div>
                   <div><span>Versão do modelo</span><strong>—</strong></div>
                 </div>
                 <div class="signal-reason"><span class="reason-icon">i</span><span id="signal-reason">Conector e modelo certificado indisponíveis.</span></div>
@@ -162,11 +167,59 @@
               <div class="certification-checks"><div><span class="check-pending">○</span> Dados independentes</div><div><span class="check-pending">○</span> Teste fora da amostra</div><div><span class="check-pending">○</span> Custos e payout</div><div><span class="check-pending">○</span> Intervalos de confiança</div></div>
             </article>
           </section>
-          <footer class="page-footer"><span> XGLOBAL AI <span class="footer-divider">·</span> Plataforma em desenvolvimento</span><span><i></i> PAPER_ONLY=ACTIVE <span class="footer-divider">·</span> LIVE_EXECUTION=DISABLED</span></footer>
+          <section class="history-section" id="historico" aria-label="Histórico e placar diário PAPER">
+            <article class="panel">
+              <div class="panel-heading">
+                <div><div class="panel-kicker">HISTÓRICO VERIFICÁVEL · LOCAL</div><h2>Placar Diário (PAPER)</h2></div>
+                <span class="count-pill" id="scoreboard-day">—</span>
+              </div>
+              <p class="history-note" id="history-note">Histórico PAPER local deste navegador (localStorage), agrupado por dia de Brasília. Registra apenas avaliações reais do app. Nenhum resultado foi fabricado; não há liquidações PAPER confirmadas conectadas.</p>
+              <div class="scoreboard-grid">
+                <div class="score-card" id="score-confirmed">
+                  <div class="metric-top"><span>CONFIRMADOS</span></div>
+                  <div class="metric-value" id="score-confirmed-total">0</div>
+                  <div class="score-split"><span>Win <b id="score-win">0</b></span><span>Loss <b id="score-loss">0</b></span><span>Empate <b id="score-tie">0</b></span></div>
+                  <div class="metric-foot">Resultados PAPER encerrados e confirmados</div>
+                </div>
+                <div class="score-card" id="score-pending">
+                  <div class="metric-top"><span>PENDENTES</span></div>
+                  <div class="metric-value" id="score-pending-total">0</div>
+                  <div class="metric-foot">Entradas PAPER aguardando encerramento</div>
+                </div>
+                <div class="score-card" id="score-blocked">
+                  <div class="metric-top"><span>BLOQUEADOS / AGUARDAR</span></div>
+                  <div class="metric-value" id="score-blocked-total">0</div>
+                  <div class="metric-foot" id="score-blocked-foot">Avaliações com decisão AGUARDAR</div>
+                </div>
+              </div>
+              <div class="asset-table-wrap history-table-wrap">
+                <table>
+                  <thead><tr><th>#</th><th>HORA (BRT)</th><th>ATIVO</th><th>TF</th><th>DECISÃO</th><th>CONEXÃO</th><th>JUSTIFICATIVA</th></tr></thead>
+                  <tbody id="history-table"><tr><td colspan="7" class="table-muted">Nenhuma avaliação registrada hoje.</td></tr></tbody>
+                </table>
+              </div>
+            </article>
+          </section>
+          <footer class="page-footer"><span> TITAN VISION AI <span class="footer-divider">·</span> Plataforma em desenvolvimento</span><span><i></i> PAPER_ONLY=ACTIVE <span class="footer-divider">·</span> XGLOBAL_ONLY=ACTIVE <span class="footer-divider">·</span> REAL_ORDERS=0 <span class="footer-divider">·</span> LIVE_EXECUTION=DISABLED</span></footer>
         </div>
       </main>
     </div>
-    <script>window.TITAN_API_BASE = "https://xglobal-otc-ai-live.davicruel2003.workers.dev";</script>
+    <script>
+      const requestedApi = new URLSearchParams(window.location.search).get("api");
+      let apiBase = "https://xglobal-otc-ai-live.davicruel2003.workers.dev";
+      if (requestedApi) {
+        try {
+          const candidate = new URL(requestedApi);
+          if (candidate.protocol === "https:" && candidate.hostname.endsWith(".workers.dev") && candidate.pathname === "/" && !candidate.search && !candidate.hash) {
+            apiBase = candidate.origin;
+          }
+        } catch {}
+      }
+      window.TITAN_API_BASE = apiBase;
+    </script>
+    <script src="./candle-time.js" defer></script>
+    <script src="./candle-merge.js" defer></script>
+    <script src="./paper-history.js" defer></script>
     <script src="./app.js" defer></script>
   </body>
 </html>

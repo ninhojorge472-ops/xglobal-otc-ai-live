@@ -1,0 +1,178 @@
+name: XGlobal direct WebSocket diagnostic (read-only)
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.event.inputs.symbol || github.ref }}
+  cancel-in-progress: true
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/xglobal-direct-probe.yml"
+      - "backend/cloudflare/src/index.js"
+      - "backend/cloudflare/wrangler.toml"
+  workflow_dispatch:
+    inputs:
+      symbol:
+        description: "Authorized OTC symbol"
+        required: true
+        default: "BTCUSDT.OTC"
+        type: choice
+        options:
+          - ADAUSDT.OTC
+          - BTCUSDT.OTC
+          - ETHUSDT.OTC
+          - SOLUSDT.OTC
+          - XRPUSDT.OTC
+          - EURUSD.OTC
+          - GBPUSD.OTC
+          - EURGBP.OTC
+          - USDJPY.OTC
+          - GOOGLUSDT.OTC
+
+permissions:
+  contents: read
+
+jobs:
+  direct-wss-probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    env:
+      PAPER_ONLY: "ACTIVE"
+      XGLOBAL_ONLY: "ACTIVE"
+      SHADOW_ONLY: "true"
+      REAL_ORDERS: "0"
+      LIVE_EXECUTION: "DISABLED"
+      EXTERNAL_FALLBACKS_DISABLED: "true"
+      SYNTHETIC_DATA: "PROHIBITED"
+      TEST_SYMBOL: ${{ inputs.symbol || 'BTCUSDT.OTC' }}
+    steps:
+      - name: Checkout development branch
+        uses: actions/checkout@v7
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v7.2.0
+        with:
+          node-version: "22"
+      - name: DNS, TLS, WebSocket, subscription ACK and first real tick
+        run: |
+          node --input-type=module <<'NODE'
+          import dns from "node:dns/promises";
+
+          const symbol = process.env.TEST_SYMBOL;
+          const allowed = new Set([
+            "ADAUSDT.OTC", "BTCUSDT.OTC", "ETHUSDT.OTC", "SOLUSDT.OTC",
+            "XRPUSDT.OTC", "EURUSD.OTC", "GBPUSD.OTC", "EURGBP.OTC",
+            "USDJPY.OTC", "GOOGLUSDT.OTC"
+          ]);
+          const report = {
+            symbol,
+            governance: {
+              paper_only: process.env.PAPER_ONLY,
+              xglobal_only: process.env.XGLOBAL_ONLY,
+              shadow_only: process.env.SHADOW_ONLY,
+              real_orders: process.env.REAL_ORDERS,
+              live_execution: process.env.LIVE_EXECUTION,
+              synthetic_data: process.env.SYNTHETIC_DATA
+            },
+            dns: null,
+            websocket_open: false,
+            subscribe_sent: false,
+            ack_confirmed: false,
+            first_tick_validated: false,
+            tick_age_ms: null,
+            result: "NOT_RUN"
+          };
+
+          if (!allowed.has(symbol)) {
+            report.result = "REJECTED_SYMBOL";
+            console.log(JSON.stringify(report, null, 2));
+            process.exit(1);
+          }
+
+          try {
+            const records = await dns.lookup("symbol-ws.mybrokerdev.com", { all: true });
+            report.dns = { ok: records.length > 0, addresses: records.map(x => x.address) };
+          } catch (error) {
+            report.dns = { ok: false, error: String(error.message || error) };
+            report.result = "DNS_FAILED";
+            console.log(JSON.stringify(report, null, 2));
+            process.exit(1);
+          }
+
+          const ws = new WebSocket("wss://symbol-ws.mybrokerdev.com/ws?slot=mybroker-8");
+          const result = await new Promise((resolve) => {
+            let done = false;
+            let ack = false;
+            let validTick = false;
+            const finish = (reason) => {
+              if (done) return;
+              done = true;
+              clearTimeout(timer);
+              try { ws.close(1000, "Read-only diagnostic complete"); } catch {}
+              report.ack_confirmed = ack;
+              report.first_tick_validated = validTick;
+              report.result = reason;
+              resolve();
+            };
+            const timer = setTimeout(() => {
+              finish(ack ? "ACK_WITHOUT_VALID_TICK_TIMEOUT" : "ACK_TIMEOUT");
+            }, 35000);
+
+            ws.addEventListener("open", () => {
+              report.websocket_open = true;
+              try {
+                ws.send(JSON.stringify({ event: "subscribe", pair: symbol }));
+                report.subscribe_sent = true;
+              } catch (error) {
+                finish("SUBSCRIBE_SEND_FAILED: " + String(error.message || error));
+              }
+            });
+
+            ws.addEventListener("message", (event) => {
+              let message;
+              try { message = JSON.parse(String(event.data)); } catch { return; }
+
+              if (message?.event === "ping") {
+                if (ws.readyState === WebSocket.OPEN) {
+                  try { ws.send(JSON.stringify({ event: "pong" })); } catch {}
+                }
+                return;
+              }
+
+              if (message?.type === "subscribed" &&
+                  String(message.ticker || "").trim().toUpperCase() === symbol) {
+                ack = true;
+                report.ack_confirmed = true;
+                return;
+              }
+
+              if (message?.event === "symbol.price.update" && ack &&
+                  String(message?.payload?.pair || "").trim().toUpperCase() === symbol) {
+                const price = Number(message.payload.closePrice);
+                const timestamp = Number(message.payload.time);
+                const age = Date.now() - timestamp;
+                const valid = Number.isFinite(price) && price > 0 &&
+                  Number.isFinite(timestamp) && timestamp >= 1e12 &&
+                  age >= -120000 && age <= 25000;
+                if (valid) {
+                  validTick = true;
+                  report.first_tick_validated = true;
+                  report.tick_age_ms = age;
+                  finish("LIVE_TICK_CONFIRMED");
+                }
+              }
+
+              if (message?.error || message?.event === "error" || message?.status === "error") {
+                finish("UPSTREAM_PROTOCOL_ERROR");
+              }
+            });
+
+            ws.addEventListener("error", () => finish("WEBSOCKET_OR_TLS_ERROR"));
+            ws.addEventListener("close", () => {
+              if (!done) finish(ack ? "SOCKET_CLOSED_AFTER_ACK_NO_TICK" : "SOCKET_CLOSED_BEFORE_ACK");
+            });
+          });
+
+          console.log(JSON.stringify(report, null, 2));
+          if (report.result !== "LIVE_TICK_CONFIRMED") process.exit(1);
+          NODE

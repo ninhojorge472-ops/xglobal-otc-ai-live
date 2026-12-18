@@ -1,23 +1,73 @@
 name: Validate XGlobal bridge
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 on:
   push:
     paths:
       - "backend/cloudflare/**"
       - "web/app.js"
+      - "web/index.html"
+      - "web/app.css"
+      - "web/candle-time.js"
+      - "web/candle-merge.js"
+      - "web/paper-history.js"
+      - "tests/**"
+      - "scripts/**"
+      - "docs/RELEASE_GATES.md"
       - ".github/workflows/backend-check.yml"
   pull_request:
     paths:
       - "backend/cloudflare/**"
+      - "web/app.js"
+      - "web/index.html"
+      - "web/app.css"
+      - "web/candle-time.js"
+      - "web/candle-merge.js"
+      - "web/paper-history.js"
+      - "tests/**"
       - ".github/workflows/backend-check.yml"
 jobs:
   syntax:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: "22"
+      - name: Validate Wrangler production and Preview configuration
+        run: npx --yes wrangler@4.173.1 deploy --dry-run --config backend/cloudflare/wrangler.toml
       - name: Check Worker JavaScript syntax
         run: node --check backend/cloudflare/src/index.js
       - name: Check frontend JavaScript syntax
         run: node --check web/app.js
+      - name: Check candle clock helper syntax
+        run: node --check web/candle-time.js
+      - name: Check candles API, candle merge and PAPER history helper syntax
+        run: |
+          node --check backend/cloudflare/src/candles.js
+          node --check web/candle-merge.js
+          node --check web/paper-history.js
+      - name: Test candle clock boundaries for all supported timeframes
+        run: node --test tests/candle-time.test.cjs
+      - name: Test read-only /api/candles validation and fail-closed upstream handling
+        run: node --test tests/candles-api.test.mjs
+      - name: Test REST history plus live tick merge and daily PAPER scoreboard
+        run: node --test tests/candle-merge-history.test.cjs
+      - name: Check offline PAPER evaluator and statistics syntax
+        run: |
+          node --check scripts/evaluate-paper-ledger.mjs
+          node --check scripts/statistics.mjs
+          node --check scripts/replay-paper-ledger.mjs
+          node --check scripts/pack-paper-tick-batches.mjs
+          node --check scripts/xglobal-observation.mjs
+          node --check scripts/audit-release-gates.mjs
+      - name: Test statistical confidence and multiple-testing primitives
+        run: node --test tests/statistics.test.mjs
+      - name: Test PAPER ledger evaluator integration and fail-closed validation
+        run: node --test tests/evaluate-paper-ledger.integration.test.mjs
+      - name: Run static fail-closed production release audit
+        run: node scripts/audit-release-gates.mjs
+      - name: Validate isolated PAPER SQLite/D1 schema without market fixtures
+        run: python tests/validate-paper-schema.py

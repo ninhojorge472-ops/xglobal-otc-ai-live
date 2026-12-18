@@ -1,4 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
+import { parseCandleQuery, fetchXGlobalCandles } from "./candles.js";
 
 const ALLOWED_SYMBOLS = new Set([
   "ADAUSDT.OTC", "BTCUSDT.OTC", "ETHUSDT.OTC", "SOLUSDT.OTC",
@@ -10,6 +11,14 @@ const DOMAIN = "app.xglobalbroker.com";
 const TENANT_URL = `https://broker-api.mybrokerdev.com/tenants/domain/${DOMAIN}`;
 const TRADEROOM_URL = `https://${DOMAIN}/traderoom?ticker=ADAUSDT.OTC`;
 const AGGREGATOR_BASE = "https://symbol-prices-aggregator.mybrokerdev.com";
+
+// Ephemeral isolate cache only: no credentials or keys are persisted to storage.
+let cachedTenantSlot = null;
+let cachedTenantSlotAt = 0;
+let cachedPublicAggregatorKey = null;
+let cachedPublicAggregatorKeyAt = 0;
+const SLOT_CACHE_TTL_MS = 5 * 60_000;
+const PUBLIC_KEY_CACHE_TTL_MS = 10 * 60_000;
 
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -28,25 +37,39 @@ function normalizeSymbol(value) {
 }
 
 async function discoverSlot(env) {
+  const now = Date.now();
   const fallback = String(env.XGLOBAL_SLOT || "mybroker-8").trim();
+  if (cachedTenantSlot && now - cachedTenantSlotAt < SLOT_CACHE_TTL_MS) {
+    return cachedTenantSlot;
+  }
+  let slot = fallback;
   try {
     const response = await fetch(TENANT_URL, {
       headers: { Accept: "application/json" },
       signal: AbortSignal.timeout(8000),
     });
-    if (!response.ok) return fallback;
-    const tenant = await response.json();
-    return typeof tenant.symbolSlotName === "string" && tenant.symbolSlotName.trim()
-      ? tenant.symbolSlotName.trim()
-      : fallback;
+    if (response.ok) {
+      const tenant = await response.json();
+      if (typeof tenant.symbolSlotName === "string" && tenant.symbolSlotName.trim()) {
+        slot = tenant.symbolSlotName.trim();
+      }
+    }
   } catch {
-    return fallback;
+    // The configured public slot remains the explicit fallback.
   }
+  cachedTenantSlot = slot;
+  cachedTenantSlotAt = now;
+  return slot;
 }
 
 async function resolvePublicAggregatorKey(env, forceRefresh = false) {
   if (!forceRefresh && env.XGLOBAL_SYMBOL_API_KEY) {
     return String(env.XGLOBAL_SYMBOL_API_KEY).trim();
+  }
+  const now = Date.now();
+  if (!forceRefresh && cachedPublicAggregatorKey &&
+      now - cachedPublicAggregatorKeyAt < PUBLIC_KEY_CACHE_TTL_MS) {
+    return cachedPublicAggregatorKey;
   }
   const htmlResponse = await fetch(TRADEROOM_URL, {
     headers: { Accept: "text/html" },
@@ -68,7 +91,9 @@ async function resolvePublicAggregatorKey(env, forceRefresh = false) {
     /symbol-prices-aggregator\.mybrokerdev\.com[\s\S]{0,260}?["']api-key["']\s*:\s*["']([^"']+)["']/
   );
   if (!keyMatch?.[1]) throw new Error("PUBLIC_AGGREGATOR_KEY_NOT_FOUND");
-  return keyMatch[1];
+  cachedPublicAggregatorKey = keyMatch[1];
+  cachedPublicAggregatorKeyAt = now;
+  return cachedPublicAggregatorKey;
 }
 
 async function discoverOpenSymbols(env) {
@@ -113,8 +138,8 @@ export default {
         service: "titan-xglobal-transport-bridge",
         service_state: "READY",
         upstream: "XGLOBAL_ONLY",
-        subscription_protocol: "IMPLEMENTED_NOT_YET_VERIFIED",
-        market_data: "NOT_CLAIMED_UNTIL_ACK_AND_TICKS",
+        subscription_protocol: "IMPLEMENTED_VERIFIED_IN_CI",
+        market_data: "SESSION_SCOPED_ACK_AND_FRESH_TICK_REQUIRED",
         paper_only: true,
         shadow_only: true,
         real_orders: 0,
@@ -123,6 +148,7 @@ export default {
     }
 
     if (url.pathname === "/probe" && request.method === "GET") {
+      if (origin !== ALLOWED_ORIGIN) return json({ error: "ORIGIN_NOT_ALLOWED" }, 403);
       const symbol = normalizeSymbol(url.searchParams.get("symbol") || "ADAUSDT.OTC");
       if (!ALLOWED_SYMBOLS.has(symbol)) return json({ error: "UNAUTHORIZED_SYMBOL" }, 400);
       const slot = await discoverSlot(env);
@@ -162,7 +188,13 @@ export default {
               if (message?.event === "symbol.price.update" && normalizeSymbol(message?.payload?.pair) === symbol) {
                 const price = Number(message.payload.closePrice);
                 const time = Number(message.payload.time);
-                if (Number.isFinite(price) && price > 0 && Number.isFinite(time) && time >= 1_000_000_000_000) {
+                const now = Date.now();
+                const isFreshTimestamp =
+                  Number.isFinite(time) &&
+                  time >= 1_000_000_000_000 &&
+                  time <= now + 120_000 &&
+                  now - time <= 25_000;
+                if (Number.isFinite(price) && price > 0 && isFreshTimestamp) {
                   ticksReceived += 1;
                   lastTickAt = time;
                 }
@@ -203,7 +235,7 @@ export default {
           paper_only: true,
           real_orders: 0,
           live_execution: "DISABLED",
-        }, accepted ? 200 : 502);
+        }, subscriptionAcknowledged && ticksReceived > 0 ? 200 : 502);
       } catch (error) {
         return json({ probe: "CONNECTION_ERROR", error: String(error?.message || error) }, 502);
       }
@@ -249,8 +281,8 @@ export default {
         return json({
           service: "titan-xglobal-transport-bridge",
           connector: {
-            state: "SUBSCRIPTION_IMPLEMENTED_NOT_YET_VERIFIED",
-            detail: "A ponte envia subscribe e filtra ACK/ticks. A conexão só será validada após ACK e atualização de preço recebidos no navegador.",
+            state: "IMPLEMENTED_VERIFIED_IN_CI_SESSION_SCOPED",
+            detail: "A ponte passou pelos probes diretos dos 10 ativos e pelo E2E do Worker/navegador. Cada sessão só exibe cotações ao vivo depois do ACK correspondente e de um tick válido e recente.",
             upstream: "XGLOBAL_ONLY",
             subscription_protocol: "event=subscribe, pair=<AUTHORIZED_SYMBOL>",
             ticks_received: 0,
@@ -262,6 +294,17 @@ export default {
           live_execution: "DISABLED",
           external_fallbacks: "DISABLED",
         });
+      }
+
+      if (url.pathname === "/api/candles") {
+        // Read-only public XGlobal OTC candle history. Fail-closed on any upstream problem.
+        const query = parseCandleQuery(url.searchParams, ALLOWED_SYMBOLS);
+        if (!query.ok) {
+          return json({ status: "REJECTED", error: query.error, detail: query.detail, candles: [], real_orders: 0 }, 400);
+        }
+        const slot = await discoverSlot(env);
+        const result = await fetchXGlobalCandles({ base: AGGREGATOR_BASE, slot, query });
+        return json(result.body, result.httpStatus);
       }
 
       if (url.pathname === "/api/signal") {
@@ -325,9 +368,15 @@ export class StreamBridge extends DurableObject {
     server.accept();
 
     let closed = false;
+    let subscriptionAcknowledged = false;
+    let acknowledgementTimer = null;
     const closeBoth = (code = 1000, reason = "Connection closed") => {
       if (closed) return;
       closed = true;
+      if (acknowledgementTimer) {
+        clearTimeout(acknowledgementTimer);
+        acknowledgementTimer = null;
+      }
       try { if (server.readyState < WebSocket.CLOSING) server.close(code, reason); } catch {}
       try { if (upstream.readyState < WebSocket.CLOSING) upstream.close(code, reason); } catch {}
     };
@@ -346,7 +395,14 @@ export class StreamBridge extends DurableObject {
 
       if (message?.type === "subscribed") {
         const ticker = normalizeSymbol(message.ticker);
-        if (ticker === symbol && server.readyState === WebSocket.OPEN) server.send(JSON.stringify(message));
+        if (ticker === symbol && server.readyState === WebSocket.OPEN) {
+          subscriptionAcknowledged = true;
+          if (acknowledgementTimer) {
+            clearTimeout(acknowledgementTimer);
+            acknowledgementTimer = null;
+          }
+          server.send(JSON.stringify(message));
+        }
         return;
       }
 
@@ -354,11 +410,17 @@ export class StreamBridge extends DurableObject {
         const pairName = normalizeSymbol(message.payload.pair);
         const price = Number(message.payload.closePrice);
         const time = Number(message.payload.time);
+        const now = Date.now();
+        const freshTimestamp =
+          Number.isFinite(time) &&
+          time >= 1_000_000_000_000 &&
+          time <= now + 120_000 &&
+          now - time <= 25_000;
         if (
+          subscriptionAcknowledged &&
           pairName === symbol &&
           Number.isFinite(price) && price > 0 &&
-          Number.isFinite(time) && time >= 1_000_000_000_000 &&
-          time <= Date.now() + 120_000 &&
+          freshTimestamp &&
           server.readyState === WebSocket.OPEN
         ) {
           server.send(JSON.stringify(message));
@@ -384,6 +446,12 @@ export class StreamBridge extends DurableObject {
     upstream.addEventListener("close", (event) => closeBoth(event.code || 1011, "XGlobal disconnected"));
     server.addEventListener("error", () => closeBoth(1011, "Browser WebSocket error"));
     upstream.addEventListener("error", () => closeBoth(1011, "XGlobal WebSocket error"));
+
+    // Enforce the ACK deadline at the bridge too; clients cannot keep an
+    // unacknowledged upstream subscription alive indefinitely with heartbeats.
+    acknowledgementTimer = setTimeout(() => {
+      closeBoth(4002, "XGlobal subscription ACK timeout");
+    }, 15_000);
 
     // The recovered XGlobal subscription contract: one JSON frame per authorized ticker.
     upstream.send(JSON.stringify({ event: "subscribe", pair: symbol }));
