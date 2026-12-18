@@ -1,4 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
+import { parseCandleQuery, fetchXGlobalCandles } from "./candles.js";
 
 const ALLOWED_SYMBOLS = new Set([
   "ADAUSDT.OTC", "BTCUSDT.OTC", "ETHUSDT.OTC", "SOLUSDT.OTC",
@@ -293,6 +294,17 @@ export default {
           live_execution: "DISABLED",
           external_fallbacks: "DISABLED",
         });
+      }
+
+      if (url.pathname === "/api/candles") {
+        // Read-only public XGlobal OTC candle history. Fail-closed on any upstream problem.
+        const query = parseCandleQuery(url.searchParams, ALLOWED_SYMBOLS);
+        if (!query.ok) {
+          return json({ status: "REJECTED", error: query.error, detail: query.detail, candles: [], real_orders: 0 }, 400);
+        }
+        const slot = await discoverSlot(env);
+        const result = await fetchXGlobalCandles({ base: AGGREGATOR_BASE, slot, query });
+        return json(result.body, result.httpStatus);
       }
 
       if (url.pathname === "/api/signal") {

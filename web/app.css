@@ -188,3 +188,33 @@ td:first-child { color: #d3dcdf; font-weight: 600; }
 .chart-empty[hidden]{display:none}.timeframe-select button{cursor:pointer}.timeframe-select button:hover{color:#d5e3dd;background:#1b2a24}.timeframe-select button:focus-visible{outline:1px solid var(--green);outline-offset:2px}.tiny-green-dot{width:5px;height:5px;display:inline-block;margin-right:5px;border-radius:50%;background:var(--green)}
 
 .feed-status.live{color:#83dcb4}.feed-status.live::before{background:var(--green);box-shadow:0 0 7px #41d6a155}
+
+/* TITAN VISION AI — Etapa F: branding, history status, signal gate, daily scoreboard */
+.brand-name { font-size: 15px; letter-spacing: -.3px; white-space: nowrap; }
+.brand-inline { color: var(--green); font-weight: 700; letter-spacing: .4px; }
+.safe-pill-extra { color: #89d9b8; }
+.chart-history { margin-left: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chart-history.history-ok { color: #83dcb4; }
+.chart-history.history-fail { color: var(--amber); }
+.data-blocked { color: var(--amber) !important; }
+.history-section { margin-top: 15px; scroll-margin-top: 12px; }
+.history-note { margin: 0 17px 12px; color: #77858c; font-size: 9px; line-height: 1.55; }
+.scoreboard-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0 17px 14px; }
+.score-card { border: 1px solid var(--border); background: var(--panel-raised); border-radius: 7px; padding: 12px 13px; min-width: 0; }
+.score-split { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 6px; color: #8a969b; font-size: 9px; }
+.score-split b { color: #d3dcdf; font-weight: 600; }
+.history-table-wrap { overflow-x: auto; }
+.history-table-wrap td:last-child { min-width: 180px; }
+@media (max-width: 780px) {
+  .nav-item#nav-history { display: flex; }
+  .scoreboard-grid { grid-template-columns: 1fr; margin: 0 12px 12px; }
+  .history-note { margin: 0 12px 12px; }
+}
+@media (max-width: 450px) {
+  .safe-pill-extra { display: none; }
+  .chart-history { font-size: 8px; }
+}
+@media (max-width: 450px) {
+  .history-table-wrap th, .history-table-wrap td { padding: 6px 3px; font-size: 8px; }
+  .history-table-wrap td:last-child { min-width: 0; }
+}
